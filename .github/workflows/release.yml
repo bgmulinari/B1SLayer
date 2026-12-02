@@ -28,7 +28,10 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 11.0.x
+          # The SDK that builds, and the runtime of each framework the tests run on
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Read version and check it is unpublished
         id: version
@@ -46,6 +49,10 @@ jobs:
 
       - name: Test
         run: dotnet test -c Release --no-build
+
+      # The build that an application on a framework without one of its own gets
+      - name: Test the .NET Standard 2.0 build
+        run: dotnet test -c Release -p:TestNetStandard=true -p:ContinuousIntegrationBuild=true -p:GeneratePackageOnBuild=false
 
       - name: Pack
         run: dotnet pack B1SLayer/B1SLayer.csproj -c Release --no-build -p:ContinuousIntegrationBuild=true -o artifacts

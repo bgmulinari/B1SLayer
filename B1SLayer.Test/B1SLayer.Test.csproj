@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
@@ -20,7 +20,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\B1SLayer\B1SLayer.csproj" />
+    <!-- Each target tests the library built for it. With -p:TestNetStandard=true they test the .NET Standard 2.0 build,
+         which is what an application on any other framework gets. -->
+    <ProjectReference Include="..\B1SLayer\B1SLayer.csproj" Condition="'$(TestNetStandard)' != 'true'" />
+    <ProjectReference Include="..\B1SLayer\B1SLayer.csproj" Condition="'$(TestNetStandard)' == 'true'" SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TestNetStandard)' == 'true'">
+    <!-- A project reference brings the packages of the nearest target, and not those of the build being tested -->
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="6.0.0" />
   </ItemGroup>
 
 </Project>
