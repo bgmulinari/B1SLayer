@@ -119,6 +119,7 @@ public partial class SLConnection
                                 };
         DefaultRequestTimeout = options.DefaultRequestTimeout;
         DistributedCache = options.DistributedCache ?? B1SLayerSettings.DistributedCache;
+        SessionLock = options.SessionLock ?? B1SLayerSettings.SessionLock;
         _getServiceLayerConnectionContext = options.GetServiceLayerConnectionContext;
         _ssoSessionTimeout = options.SsoSessionTimeout;
         CompanyId = options.CompanyId;
@@ -352,6 +353,12 @@ public partial class SLConnection
     ///     in-memory implementation is used.
     /// </summary>
     public IDistributedCache DistributedCache { get; }
+
+    /// <summary>
+    ///     Gets the lock held while logging in to the session, or null when there is none. See
+    ///     <see cref="SLConnectionOptions.SessionLock" />.
+    /// </summary>
+    public ISLSessionLock SessionLock { get; }
 
     /// <summary>
     ///     Gets or sets cache key to be used for the session cache.

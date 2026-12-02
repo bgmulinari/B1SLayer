@@ -243,4 +243,15 @@ public class SLConnectionOptions
     ///     When not provided, <see cref="B1SLayerSettings.DistributedCache" /> is used.
     /// </summary>
     public IDistributedCache DistributedCache { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the lock held while logging in to the session, for applications that share a session between
+    ///     processes through the <see cref="DistributedCache" />. When not provided,
+    ///     <see cref="B1SLayerSettings.SessionLock" /> is used, which is none by default.
+    /// </summary>
+    /// <remarks>
+    ///     The connections of one process sharing a session log in one at a time without it. Doesn't apply to single
+    ///     sign-on, where the session comes from the SAP Business One client.
+    /// </remarks>
+    public ISLSessionLock SessionLock { get; set; }
 }

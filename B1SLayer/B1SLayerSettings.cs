@@ -12,4 +12,11 @@ public static class B1SLayerSettings
     ///     in-memory implementation is used.
     /// </summary>
     public static IDistributedCache DistributedCache { get; set; } = new SimpleMemoryDistributedCache();
+
+    /// <summary>
+    ///     Gets or sets the lock held while logging in to a session, for applications that share a session between
+    ///     processes through the <see cref="DistributedCache" />. None by default, in which case only the connections
+    ///     of the same process log in one at a time.
+    /// </summary>
+    public static ISLSessionLock SessionLock { get; set; }
 }

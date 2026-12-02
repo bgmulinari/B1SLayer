@@ -80,6 +80,29 @@ HttpResponseMessage[] batchResult = await serviceLayer.PostBatchAsync(req1, req2
 await serviceLayer.LogoutAsync();
 ````
 
+## Sharing a session
+
+Connections with the same Service Layer root, company and user share one session, whose cookies are kept in the
+`IDistributedCache` set through `B1SLayerSettings.DistributedCache` or `SLConnectionOptions.DistributedCache` (in memory
+by default). Within a process they log in one at a time, and a connection waiting for its turn uses the session another
+one obtained instead of logging in again.
+
+With a cache shared between processes, such as Redis, the session is shared between them as well. To also have them
+take turns logging in, implement `ISLSessionLock` on top of your distributed lock and set it through
+`B1SLayerSettings.SessionLock` or `SLConnectionOptions.SessionLock`:
+
+```c#
+public sealed class SessionLock(IDistributedLockProvider locks) : ISLSessionLock
+{
+    // Returning null when the lock isn't acquired in time lets the login proceed without it. The name must differ
+    // from the cache key, as a lock kept in the same store as the cache would otherwise overwrite the session
+    public async Task<IAsyncDisposable> AcquireAsync(string sessionCacheKey, CancellationToken cancellationToken = default) =>
+        await locks.TryAcquireLockAsync($"Login:{sessionCacheKey}", TimeSpan.FromSeconds(15), cancellationToken);
+}
+```
+
+The example uses [DistributedLock](https://github.com/madelson/DistributedLock), but any lock works.
+
 ## OAuth / OpenID Connect
 
 Besides username and password, B1SLayer can authenticate with access tokens from the SAP Business One authentication
