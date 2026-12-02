@@ -45,17 +45,17 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build
-        run: dotnet build -c Release -p:ContinuousIntegrationBuild=true -p:GeneratePackageOnBuild=false
+        run: dotnet build -c Release -p:GeneratePackageOnBuild=false
 
       - name: Test
         run: dotnet test -c Release --no-build
 
       # The build that an application on a framework without one of its own gets
       - name: Test the .NET Standard 2.0 build
-        run: dotnet test -c Release -p:TestNetStandard=true -p:ContinuousIntegrationBuild=true -p:GeneratePackageOnBuild=false
+        run: dotnet test -c Release -p:TestNetStandard=true -p:GeneratePackageOnBuild=false
 
       - name: Pack
-        run: dotnet pack B1SLayer/B1SLayer.csproj -c Release --no-build -p:ContinuousIntegrationBuild=true -o artifacts
+        run: dotnet pack B1SLayer/B1SLayer.csproj -c Release --no-build -o artifacts
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
