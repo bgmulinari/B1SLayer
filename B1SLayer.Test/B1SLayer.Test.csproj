@@ -28,7 +28,7 @@
 
   <ItemGroup Condition="'$(TestNetStandard)' == 'true'">
     <!-- A project reference brings the packages of the nearest target, and not those of the build being tested -->
-    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="6.0.0" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" />
   </ItemGroup>
 
 </Project>
