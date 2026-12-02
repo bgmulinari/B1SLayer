@@ -15,6 +15,13 @@
                 in-memory implementation is used.
             </summary>
         </member>
+        <member name="P:B1SLayer.B1SLayerSettings.SessionLock">
+            <summary>
+                Gets or sets the lock held while logging in to a session, for applications that share a session between
+                processes through the <see cref="P:B1SLayer.B1SLayerSettings.DistributedCache" />. None by default, in which case only the connections
+                of the same process log in one at a time.
+            </summary>
+        </member>
         <member name="T:B1SLayer.HttpExtensions">
             <summary>
                 Provides HTTP content helpers that paper over the API differences between the target frameworks.
@@ -117,6 +124,53 @@
                 is the
                 application's own key. Error messages never include any part of the key.
             </remarks>
+        </member>
+        <member name="T:B1SLayer.SessionLoginGate">
+            <summary>
+                Lets one caller at a time log in to a session, among every connection of the process that uses it.
+            </summary>
+            <remarks>
+                A session is identified by its cache key alone, so connections given cache instances of their own for the same
+                store take turns as well. A gate exists only while it is held or waited for, which keeps a process that creates
+                many connections, or connections with a key of their own, from accumulating them.
+            </remarks>
+        </member>
+        <member name="M:B1SLayer.SessionLoginGate.EnterAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+                Waits for the turn to log in to the session with the given cache key.
+            </summary>
+            <param name="sessionCacheKey">
+                The key of the session in the cache.
+            </param>
+            <param name="cancellationToken">
+                A token to stop waiting.
+            </param>
+            <returns>
+                The turn, which ends when disposed.
+            </returns>
+        </member>
+        <member name="M:B1SLayer.SessionLoginGate.IsHeldByCurrentFlow(System.String)">
+            <summary>
+                Whether the async flow that is running holds the turn of the given session, as the call event handlers of a
+                login do. Waiting for the turn there would be waiting for itself.
+            </summary>
+        </member>
+        <member name="M:B1SLayer.SessionLoginGate.IsInUse(System.String)">
+            <summary>
+                Whether the session with the given cache key has a gate, meaning a login is in progress or waited for.
+            </summary>
+        </member>
+        <member name="T:B1SLayer.SessionLoginGate.Turn">
+            <summary>
+                The turn of a caller to log in.
+            </summary>
+        </member>
+        <member name="M:B1SLayer.SessionLoginGate.Turn.FlowToCallees">
+            <summary>
+                Makes the turn known to everything the calling method goes on to call, see
+                <see cref="M:B1SLayer.SessionLoginGate.IsHeldByCurrentFlow(System.String)" />. Must be called by the method holding the turn itself and not by an
+                async method it awaits, whose changes to the flow end with it.
+            </summary>
         </member>
         <member name="T:B1SLayer.SingleFlight`1">
             <summary>
@@ -536,6 +590,55 @@
             <param name="getAccessToken">
                 The delegate that returns the raw access token.
             </param>
+        </member>
+        <member name="T:B1SLayer.ISLSessionLock">
+            <summary>
+                A lock held while logging in to a session, for applications that share a session between processes through an
+                <see cref="T:Microsoft.Extensions.Caching.Distributed.IDistributedCache" />. Implemented by the application on top of its distributed lock, and set through
+                <see cref="P:B1SLayer.SLConnectionOptions.SessionLock" /> or <see cref="P:B1SLayer.B1SLayerSettings.SessionLock" />.
+            </summary>
+            <remarks>
+                <para>
+                    The connections of one process sharing a session already log in one at a time, and a connection waiting for
+                    its turn uses the session another one obtained instead of logging in again. This lock extends that to the
+                    connections of other processes and servers, which would otherwise each log in when they find no session at
+                    the same moment. It isn't needed when a single process uses the session.
+                </para>
+                <para>
+                    The lock only avoids redundant logins and is never required for a request to succeed, so an implementation
+                    should wait for a limited time and return null when it can't acquire the lock, which lets the login proceed
+                    without it. A connection also proceeds without the lock when waiting for its turn in the process and then for
+                    the lock takes longer than its <see cref="P:B1SLayer.SLConnectionOptions.DefaultRequestTimeout" />, in which case a lock
+                    acquired later is released right away.
+                </para>
+                <para>
+                    An exception thrown while acquiring the lock fails the login and the request that needed it, and is reported
+                    to the <see cref="M:B1SLayer.SLConnection.OnError(System.Func{B1SLayer.SLCallContext,System.Threading.Tasks.Task})" /> handlers.
+                    One thrown while releasing it is ignored, as the login has its outcome by then.
+                </para>
+                <para>
+                    The lock doesn't have to be reentrant. A connection acquires it only in its turn among the connections of
+                    the process, and a call event handler that needs the session of the login it runs in logs in without it.
+                </para>
+            </remarks>
+        </member>
+        <member name="M:B1SLayer.ISLSessionLock.AcquireAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+                Acquires the lock for a login to the given session.
+            </summary>
+            <param name="sessionCacheKey">
+                The <see cref="P:B1SLayer.SLConnection.SessionCacheKey" /> of the session, which identifies it across every process
+                sharing the cache. A lock kept in the same store as the cache must derive a name of its own from it, such
+                as by adding a prefix, or it would overwrite the session stored under this key.
+            </param>
+            <param name="cancellationToken">
+                A token to stop waiting for the lock, cancelled by the caller of the request or when the connection proceeds
+                without the lock.
+            </param>
+            <returns>
+                A handle that releases the lock when disposed, or null when the lock couldn't be acquired and the login
+                should proceed without it.
+            </returns>
         </member>
         <member name="T:B1SLayer.SLAttachment">
             <summary>
@@ -1845,6 +1948,12 @@
                 in-memory implementation is used.
             </summary>
         </member>
+        <member name="P:B1SLayer.SLConnection.SessionLock">
+            <summary>
+                Gets the lock held while logging in to the session, or null when there is none. See
+                <see cref="P:B1SLayer.SLConnectionOptions.SessionLock" />.
+            </summary>
+        </member>
         <member name="P:B1SLayer.SLConnection.SessionCacheKey">
             <summary>
                 Gets or sets cache key to be used for the session cache.
@@ -2227,8 +2336,19 @@
         </member>
         <member name="M:B1SLayer.SLConnection.ExecuteLoginAsync(System.Boolean,System.Boolean,System.String,System.Threading.CancellationToken)">
             <summary>
-                Performs the POST Login request to the Service Layer.
+                Logs in to the Service Layer, one caller at a time per session.
             </summary>
+            <remarks>
+                <para>
+                    The connections using a session take turns, in this process through the <see cref="T:B1SLayer.SessionLoginGate" />
+                    and across processes through the <see cref="P:B1SLayer.SLConnection.SessionLock" />, when there is one. A caller that only
+                    needs a session uses the one another caller obtained in the meantime instead of logging in again.
+                </para>
+                <para>
+                    Taking turns only avoids redundant logins, so it never fails a login: a caller that has waited for as
+                    long as a request may take logs in without its turn.
+                </para>
+            </remarks>
             <param name="expectReturn">
                 Whether the login information should be returned.
             </param>
@@ -2237,11 +2357,43 @@
                 <paramref name="staleSessionValue" />, meaning another caller has already refreshed it.
             </param>
             <param name="staleSessionValue">
-                The serialized session cookies the caller deemed invalid, or null when the caller found no session.
+                The cached session value the caller deemed invalid, or null when the caller found no session.
             </param>
             <param name="cancellationToken">
                 A token to cancel the asynchronous operation.
             </param>
+        </member>
+        <member name="M:B1SLayer.SLConnection.WaitForLoginTurnAsync(System.String,System.Threading.CancellationToken,System.Threading.CancellationToken)">
+            <summary>
+                Waits for the turn to log in to the given session.
+            </summary>
+            <returns>
+                The turn, or null when the login goes ahead without it: the wait used up its time, or the caller is a call
+                event handler of the login that holds the turn.
+            </returns>
+        </member>
+        <member name="M:B1SLayer.SLConnection.AcquireSessionLockAsync(B1SLayer.ISLSessionLock,System.String,System.Threading.CancellationToken,System.Threading.CancellationToken)">
+            <summary>
+                Acquires the lock of the given session shared with other processes.
+            </summary>
+            <returns>
+                The handle of the lock, or null when it wasn't acquired, including when the wait used up its time.
+            </returns>
+        </member>
+        <member name="M:B1SLayer.SLConnection.ReleaseSessionLockWhenAcquiredAsync(System.Threading.Tasks.Task{System.IAsyncDisposable})">
+            <summary>
+                Releases the lock of an acquisition nobody waits for anymore, once and if it is acquired.
+            </summary>
+        </member>
+        <member name="M:B1SLayer.SLConnection.IsSessionRefreshedAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>
+                Whether the cached session is a valid one other than the given stale one.
+            </summary>
+        </member>
+        <member name="M:B1SLayer.SLConnection.SendLoginAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+                Performs the POST Login request to the Service Layer and stores the session it returns.
+            </summary>
         </member>
         <member name="M:B1SLayer.SLConnection.GetSessionCookiesAsync(System.Threading.CancellationToken)">
             <summary>
@@ -2263,10 +2415,13 @@
                 value isn't reparsed on every request while the session remains active.
             </summary>
         </member>
-        <member name="M:B1SLayer.SLConnection.SetSessionCookiesAsync(B1SLayer.SLCookieJar,System.TimeSpan,System.Threading.CancellationToken)">
+        <member name="M:B1SLayer.SLConnection.SetSessionCookiesAsync(System.String,B1SLayer.SLCookieJar,System.TimeSpan,System.Threading.CancellationToken)">
             <summary>
                 Sets the given session cookies to the distributed cache.
             </summary>
+            <param name="sessionCacheKey">
+                The key of the session in the cache.
+            </param>
             <param name="cookies">
                 The cookies to be set to the distributed cache.
             </param>
@@ -2313,6 +2468,15 @@
             <param name="cancellationToken">
                 A token to cancel the asynchronous operation.
             </param>
+        </member>
+        <member name="M:B1SLayer.SLConnection.RemoveSessionAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>
+                Removes the given session from the cache, unless another caller has replaced it in the meantime.
+            </summary>
+            <remarks>
+                Done in the turn of a login, as that is when a session is replaced. That of another process can still be
+                removed in the brief moment between the check and the removal, which a cache has no way to do as one.
+            </remarks>
         </member>
         <member name="T:B1SLayer.SLConnection.SessionCookieCacheEntry">
             <summary>
@@ -2552,6 +2716,17 @@
                 Gets or sets the <see cref="T:Microsoft.Extensions.Caching.Distributed.IDistributedCache" /> implementation to be used for session management.
                 When not provided, <see cref="P:B1SLayer.B1SLayerSettings.DistributedCache" /> is used.
             </summary>
+        </member>
+        <member name="P:B1SLayer.SLConnectionOptions.SessionLock">
+            <summary>
+                Gets or sets the lock held while logging in to the session, for applications that share a session between
+                processes through the <see cref="P:B1SLayer.SLConnectionOptions.DistributedCache" />. When not provided,
+                <see cref="P:B1SLayer.B1SLayerSettings.SessionLock" /> is used, which is none by default.
+            </summary>
+            <remarks>
+                The connections of one process sharing a session log in one at a time without it. Doesn't apply to single
+                sign-on, where the session comes from the SAP Business One client.
+            </remarks>
         </member>
         <member name="T:B1SLayer.SLException">
             <summary>
