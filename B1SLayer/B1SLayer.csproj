@@ -14,7 +14,7 @@
     <PackageReleaseNotes>https://github.com/bgmulinari/B1SLayer/releases</PackageReleaseNotes>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageId>B1SLayer</PackageId>
-    <Version>3.0.0-pre-3</Version>
+    <Version>3.0.0-pre-4</Version>
   </PropertyGroup>
 
   <PropertyGroup>
