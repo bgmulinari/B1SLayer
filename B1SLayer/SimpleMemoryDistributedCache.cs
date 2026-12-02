@@ -11,18 +11,18 @@ internal class SimpleMemoryDistributedCache : IDistributedCache
 {
     private readonly MemoryCache _memCache = new(new MemoryCacheOptions());
 
-    public byte[] Get(string key)
+    public byte[]? Get(string key)
     {
         if (key is null)
         {
             throw new ArgumentNullException(nameof(key));
         }
 
-        _memCache.TryGetValue(key, out byte[] value);
+        _memCache.TryGetValue(key, out byte[]? value);
         return value;
     }
 
-    public Task<byte[]> GetAsync(string key, CancellationToken token = default)
+    public Task<byte[]?> GetAsync(string key, CancellationToken token = default)
     {
         if (key is null)
         {

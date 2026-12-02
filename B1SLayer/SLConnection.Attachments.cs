@@ -124,7 +124,7 @@ public partial class SLConnection
                 async response =>
                 {
                     var responseContent = await response.ReadStringAsync(cancellationToken).ConfigureAwait(false);
-                    return JsonSerializer.Deserialize<SLAttachment>(responseContent, ProtocolSerializerOptions);
+                    return JsonSerializer.Deserialize<SLAttachment>(responseContent, ProtocolSerializerOptions)!;
                 },
                 cancellationToken)
             .ConfigureAwait(false);
@@ -276,7 +276,7 @@ public partial class SLConnection
     /// <param name="cancellationToken">
     ///     A token to cancel the asynchronous operation.
     /// </param>
-    public async Task<Stream> GetAttachmentAsStreamAsync(int attachmentEntry, string fileName = null, CancellationToken cancellationToken = default) => new MemoryStream(await GetAttachmentAsBytesAsync(attachmentEntry, fileName, cancellationToken).ConfigureAwait(false));
+    public async Task<Stream> GetAttachmentAsStreamAsync(int attachmentEntry, string? fileName = null, CancellationToken cancellationToken = default) => new MemoryStream(await GetAttachmentAsBytesAsync(attachmentEntry, fileName, cancellationToken).ConfigureAwait(false));
 
     /// <summary>
     ///     Downloads the specified attachment file as a <see cref="byte" /> array. By default, the first attachment
@@ -295,7 +295,7 @@ public partial class SLConnection
     /// <param name="cancellationToken">
     ///     A token to cancel the asynchronous operation.
     /// </param>
-    public Task<byte[]> GetAttachmentAsBytesAsync(int attachmentEntry, string fileName = null, CancellationToken cancellationToken = default) =>
+    public Task<byte[]> GetAttachmentAsBytesAsync(int attachmentEntry, string? fileName = null, CancellationToken cancellationToken = default) =>
         Request($"Attachments2({attachmentEntry})/$value")
             .SetQueryParam("filename", !string.IsNullOrEmpty(fileName) ? $"'{fileName}'" : null)
             .GetBytesAsync(cancellationToken);

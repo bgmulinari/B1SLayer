@@ -29,7 +29,7 @@ public sealed class SLTokenResponse
     /// <param name="refreshExpiresAtUtc">
     ///     When the refresh token expires, or null when unknown or when it has no expiry of its own.
     /// </param>
-    public SLTokenResponse(string accessToken, DateTimeOffset? expiresAtUtc = null, string refreshToken = null, string idToken = null, string scope = null, DateTimeOffset? refreshExpiresAtUtc = null)
+    public SLTokenResponse(string accessToken, DateTimeOffset? expiresAtUtc = null, string? refreshToken = null, string? idToken = null, string? scope = null, DateTimeOffset? refreshExpiresAtUtc = null)
     {
         if (string.IsNullOrEmpty(accessToken))
         {
@@ -59,7 +59,7 @@ public sealed class SLTokenResponse
     ///     After <see cref="SLOidcClient.RefreshTokenAsync" />, this is always the refresh token to use next,
     ///     whether the server rotated it or not, and it is the one the application must persist.
     /// </summary>
-    public string RefreshToken { get; }
+    public string? RefreshToken { get; }
 
     /// <summary>
     ///     Gets when the refresh token expires, or null when unknown or when it has no expiry of its own, as
@@ -77,12 +77,12 @@ public sealed class SLTokenResponse
     ///     one still applies. A source from <see cref="SLOidcClient.CreateRefreshTokenSource" /> carries the previous one
     ///     over.
     /// </remarks>
-    public string IdToken { get; }
+    public string? IdToken { get; }
 
     /// <summary>
     ///     Gets the scope of the access token, or null when not known.
     /// </summary>
-    public string Scope { get; }
+    public string? Scope { get; }
 
     /// <summary>
     ///     Returns a description of this response, which never includes a token.

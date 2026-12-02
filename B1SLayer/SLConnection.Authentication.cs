@@ -30,9 +30,9 @@ public partial class SLConnection
     ///     The client for requests sent with an access token, which has its own connection pool as certificate
     ///     validation only happens on new TLS connections, or null when this connection doesn't use access tokens.
     /// </summary>
-    private readonly HttpClient _accessTokenHttpClient;
+    private readonly HttpClient? _accessTokenHttpClient;
 
-    private readonly Func<CancellationToken, Task<SLRequestIdentity>> _identityResolver;
+    private readonly Func<CancellationToken, Task<SLRequestIdentity>>? _identityResolver;
 
     /// <summary>
     ///     Gets the identity a request runs with. Connections without access tokens always use the session.
@@ -51,7 +51,7 @@ public partial class SLConnection
 
         // A null identity fails closed: reading it as "use the session" would silently run the
         // request as the session account when, say, the ambient user failed to be determined
-        return await RunWithRequestTimeoutAsync(token => _identityResolver(token) ?? Task.FromResult<SLRequestIdentity>(null), "Resolving the request identity", requestTimeout, cancellationToken).ConfigureAwait(false)
+        return await RunWithRequestTimeoutAsync(token => _identityResolver(token) ?? Task.FromResult<SLRequestIdentity>(null!), "Resolving the request identity", requestTimeout, cancellationToken).ConfigureAwait(false)
                ?? throw new InvalidOperationException($"The {nameof(SLConnectionOptions.IdentityResolver)} returned null. Return {nameof(SLRequestIdentity)}.{nameof(SLRequestIdentity.Session)} to explicitly use the session.");
     }
 
@@ -80,14 +80,14 @@ public partial class SLConnection
     ///     Gets a validated access token for the given identity. Any failure surfaces as an exception, with no retry and no
     ///     login fallback.
     /// </summary>
-    private static async Task<string> AcquireAccessTokenAsync(SLRequestIdentity identity, string rejectedAccessToken, CancellationToken cancellationToken)
+    private static async Task<string> AcquireAccessTokenAsync(SLRequestIdentity identity, string? rejectedAccessToken, CancellationToken cancellationToken)
     {
         var tokenRequest = rejectedAccessToken == null ? SLAccessTokenRequest.Default : new SLAccessTokenRequest(true, rejectedAccessToken);
         string accessToken;
 
         try
         {
-            accessToken = await identity.TokenSource.GetAccessTokenAsync(tokenRequest, cancellationToken).ConfigureAwait(false);
+            accessToken = await identity.TokenSource!.GetAccessTokenAsync(tokenRequest, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -150,7 +150,7 @@ public partial class SLConnection
             headers.Remove(AuthorizationHeader);
             headers.Remove(CompanyIdHeader);
             headers.TryAddWithoutValidation(AuthorizationHeader, "Bearer " + credential.AccessToken);
-            headers.TryAddWithoutValidation(CompanyIdHeader, credential.Identity.CompanyId);
+            headers.TryAddWithoutValidation(CompanyIdHeader, credential.Identity!.CompanyId);
             OmitBrowserCredentials(requestMessage);
         }
         else if (credential.IsAmbient)
@@ -159,7 +159,7 @@ public partial class SLConnection
             headers.Remove(CookieHeader);
         }
 
-        var httpClient = credential.IsToken ? _accessTokenHttpClient : HttpClient;
+        var httpClient = credential.IsToken ? _accessTokenHttpClient! : HttpClient;
         var defaultHeaders = httpClient.DefaultRequestHeaders;
 
         // HttpClient only fills in the default headers missing from the message, and those can't be removed per request.
@@ -200,7 +200,7 @@ public partial class SLConnection
         // Blazor WebAssembly on .NET 6 and 7 runs this target, where the options are reached through the store's older name
         var options = requestMessage.Properties;
 #else
-        IDictionary<string, object> options = requestMessage.Options;
+        IDictionary<string, object?> options = requestMessage.Options;
 #endif
 
         if (!options.TryGetValue(BrowserFetchOptions, out var value) || value is not IDictionary<string, object> fetchOptions)

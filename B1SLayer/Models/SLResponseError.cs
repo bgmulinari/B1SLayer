@@ -26,7 +26,7 @@ public class SLErrorDetails
     ///     Gets or sets the error code of a Service Layer error.
     /// </summary>
     [JsonPropertyName("code")]
-    public string Code { get; set; }
+    public string? Code { get; set; }
 
     /// <summary>
     ///     Gets or sets the error message of a Service Layer error.
@@ -44,13 +44,13 @@ public class SLErrorMessage
     ///     Gets or sets the message language of a Service Layer error.
     /// </summary>
     [JsonPropertyName("lang")]
-    public string Lang { get; set; }
+    public string? Lang { get; set; }
 
     /// <summary>
     ///     Gets or sets the message text of a Service Layer error.
     /// </summary>
     [JsonPropertyName("value")]
-    public string Value { get; set; }
+    public string? Value { get; set; }
 }
 
 internal class SLResponseErrorJsonConverter : JsonConverter<SLResponseError>

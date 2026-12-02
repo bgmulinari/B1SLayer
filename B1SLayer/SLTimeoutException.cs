@@ -12,7 +12,7 @@ namespace B1SLayer;
 /// </remarks>
 public class SLTimeoutException : SLException
 {
-    internal SLTimeoutException(string message, Exception innerException)
+    internal SLTimeoutException(string message, Exception? innerException)
         : base(message, null, null, null, innerException)
     {
     }

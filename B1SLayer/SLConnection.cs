@@ -132,7 +132,7 @@ public partial class SLConnection
 
         if (options.AccessTokenSource != null)
         {
-            var identity = SLRequestIdentity.FromTokenSource(options.AccessTokenSource, options.CompanyId);
+            var identity = SLRequestIdentity.FromTokenSource(options.AccessTokenSource, options.CompanyId!);
             var resolvedIdentity = Task.FromResult(identity);
             _identityResolver = _ => resolvedIdentity;
         }
@@ -358,7 +358,7 @@ public partial class SLConnection
     ///     Gets the lock held while logging in to the session, or null when there is none. See
     ///     <see cref="SLConnectionOptions.SessionLock" />.
     /// </summary>
-    public ISLSessionLock SessionLock { get; }
+    public ISLSessionLock? SessionLock { get; }
 
     /// <summary>
     ///     Gets or sets cache key to be used for the session cache.
@@ -373,17 +373,17 @@ public partial class SLConnection
     /// <summary>
     ///     Gets the Company database (schema) to connect to.
     /// </summary>
-    public string CompanyDB { get; }
+    public string? CompanyDB { get; }
 
     /// <summary>
     ///     Gets the username to be used for the Service Layer authentication.
     /// </summary>
-    public string UserName { get; }
+    public string? UserName { get; }
 
     /// <summary>
     ///     Gets the password for the provided username.
     /// </summary>
-    public string Password { get; }
+    public string? Password { get; }
 
     /// <summary>
     ///     Gets the Service Layer language code provided.
@@ -488,7 +488,7 @@ public partial class SLConnection
     /// <summary>
     ///     Gets the SLD company ID provided for the single-identity token mode, or null otherwise.
     /// </summary>
-    public string CompanyId { get; }
+    public string? CompanyId { get; }
 
     /// <summary>
     ///     Gets information about the latest Login request.
@@ -548,7 +548,7 @@ public partial class SLConnection
             throw new ArgumentException($"{nameof(SLConnectionOptions.UseAmbientSession)} can not be combined with a certificate validation callback, as it can't be applied.");
         }
 
-        if (!options.ServiceLayerRoot.IsAbsoluteUri)
+        if (!options.ServiceLayerRoot!.IsAbsoluteUri)
         {
             throw new ArgumentException($"{nameof(SLConnectionOptions.UseAmbientSession)} requires an absolute {nameof(SLConnectionOptions.ServiceLayerRoot)}. In Blazor, it can be built from NavigationManager.BaseUri.");
         }
@@ -579,7 +579,7 @@ public partial class SLConnection
             throw new ArgumentException($"{nameof(SLConnectionOptions.CompanyId)} can only be provided along with {nameof(SLConnectionOptions.AccessTokenSource)}. An {nameof(SLConnectionOptions.IdentityResolver)} provides it through {nameof(SLRequestIdentity)}.");
         }
 
-        if (options.ServiceLayerRoot.IsAbsoluteUri
+        if (options.ServiceLayerRoot!.IsAbsoluteUri
             && !string.Equals(options.ServiceLayerRoot.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && !options.AllowAccessTokensOverHttp)
         {

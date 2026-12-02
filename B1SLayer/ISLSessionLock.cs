@@ -53,5 +53,5 @@ public interface ISLSessionLock
     ///     A handle that releases the lock when disposed, or null when the lock couldn't be acquired and the login
     ///     should proceed without it.
     /// </returns>
-    Task<IAsyncDisposable> AcquireAsync(string sessionCacheKey, CancellationToken cancellationToken = default);
+    Task<IAsyncDisposable?> AcquireAsync(string sessionCacheKey, CancellationToken cancellationToken = default);
 }

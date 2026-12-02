@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace B1SLayer;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace B1SLayer;
 /// </summary>
 internal sealed class SLRequestCredential
 {
-    private SLRequestCredential(SLRequestIdentity identity, SLCookieJar sessionCookies, string accessToken)
+    private SLRequestCredential(SLRequestIdentity? identity, SLCookieJar? sessionCookies, string? accessToken)
     {
         Identity = identity;
         SessionCookies = sessionCookies;
@@ -28,17 +30,17 @@ internal sealed class SLRequestCredential
     /// <summary>
     ///     The identity this credential was resolved from, or null when the attempt doesn't authenticate.
     /// </summary>
-    public SLRequestIdentity Identity { get; }
+    public SLRequestIdentity? Identity { get; }
 
     /// <summary>
     ///     The session cookies to send, or null when this isn't a session credential.
     /// </summary>
-    public SLCookieJar SessionCookies { get; }
+    public SLCookieJar? SessionCookies { get; }
 
     /// <summary>
     ///     The access token to send, or null when this isn't a token credential.
     /// </summary>
-    public string AccessToken { get; }
+    public string? AccessToken { get; }
 
     /// <summary>
     ///     Whether this attempt authenticates with an access token.
@@ -50,7 +52,7 @@ internal sealed class SLRequestCredential
     /// </summary>
     public bool IsAmbient => ReferenceEquals(this, Ambient);
 
-    public static SLRequestCredential ForSession(SLCookieJar sessionCookies) => new(SLRequestIdentity.Session, sessionCookies, null);
+    public static SLRequestCredential ForSession(SLCookieJar? sessionCookies) => new(SLRequestIdentity.Session, sessionCookies, null);
 
     public static SLRequestCredential ForToken(SLRequestIdentity identity, string accessToken) => new(identity, null, accessToken);
 
@@ -58,7 +60,7 @@ internal sealed class SLRequestCredential
     ///     Determines whether the value is a syntactically valid RFC 6750 bearer token (b64token), which
     ///     also rules out anything that could break out of the Authorization header.
     /// </summary>
-    public static bool IsValidBearerToken(string token)
+    public static bool IsValidBearerToken([NotNullWhen(true)] string? token)
     {
         if (string.IsNullOrEmpty(token))
         {
@@ -91,7 +93,7 @@ internal sealed class SLRequestCredential
     /// <summary>
     ///     Determines whether the value can be sent as the X-b1-companyid header value.
     /// </summary>
-    public static bool IsValidCompanyId(string companyId)
+    public static bool IsValidCompanyId([NotNullWhen(true)] string? companyId)
     {
         if (string.IsNullOrWhiteSpace(companyId))
         {

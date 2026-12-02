@@ -16,16 +16,16 @@ public class SLCollectionRoot<T>
     ///     Gets or sets the list that represents the JSON array containing the entities of the collection.
     /// </summary>
     [JsonPropertyName("value")]
-    public IList<T> Value { get; set; }
+    public IList<T> Value { get; set; } = null!;
 
     /// <summary>
     ///     Gets or sets the string that represents the link to the next page.
     /// </summary>
     [JsonPropertyName("odata.nextLink")]
-    public string ODataNextLink { get; set; }
+    public string? ODataNextLink { get; set; }
 
     [JsonIgnore]
-    private string ODataNextLinkAlt
+    private string? ODataNextLinkAlt
     {
         set => ODataNextLink = value;
     }
@@ -34,7 +34,7 @@ public class SLCollectionRoot<T>
     ///     Gets or sets the string that represents the link to the next page.
     /// </summary>
     [JsonPropertyName("@odata.nextLink")]
-    public string ODataNextLinkJson
+    public string? ODataNextLinkJson
     {
         get => ODataNextLink;
         set => ODataNextLinkAlt = value;

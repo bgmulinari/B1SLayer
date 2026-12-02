@@ -95,7 +95,7 @@ public partial class SLConnection
         {
             // Collect consecutive mutations into a single changeset.
             // A query (GET/HEAD) between mutations closes the current changeset to preserve request ordering.
-            MultipartContent changeset = null;
+            MultipartContent? changeset = null;
 
             foreach (var batchRequest in requests)
             {

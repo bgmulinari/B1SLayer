@@ -14,7 +14,7 @@ namespace B1SLayer;
 /// </remarks>
 public class SLAuthenticationException : SLException
 {
-    internal SLAuthenticationException(string message, Exception innerException = null, HttpStatusCode? statusCode = null, string oAuthError = null, string oAuthErrorDescription = null)
+    internal SLAuthenticationException(string message, Exception? innerException = null, HttpStatusCode? statusCode = null, string? oAuthError = null, string? oAuthErrorDescription = null)
         : base(message, null, statusCode, null, innerException)
     {
         OAuthError = oAuthError;
@@ -26,11 +26,11 @@ public class SLAuthenticationException : SLException
     ///     For example, "invalid_grant" on a refresh means the refresh token is no longer valid and the user must sign in
     ///     again.
     /// </summary>
-    public string OAuthError { get; }
+    public string? OAuthError { get; }
 
     /// <summary>
     ///     Gets the human-readable description the token endpoint returned along with <see cref="OAuthError" />, or null when
     ///     there is none.
     /// </summary>
-    public string OAuthErrorDescription { get; }
+    public string? OAuthErrorDescription { get; }
 }

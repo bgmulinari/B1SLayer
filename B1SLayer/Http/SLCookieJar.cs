@@ -45,7 +45,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
     /// <summary>
     ///     Finds a cookie by name, or null if not present.
     /// </summary>
-    public SLCookie Find(string name)
+    public SLCookie? Find(string name)
     {
         return _cookies.Find(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
     }
@@ -65,7 +65,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
     ///     Merges the given Set-Cookie header values into the jar. An expired cookie
     ///     (e.g. Max-Age=0) removes the matching cookie, honoring deletion semantics.
     /// </summary>
-    public void MergeSetCookieHeaders(IEnumerable<string> setCookieHeaders, Uri originUri)
+    public void MergeSetCookieHeaders(IEnumerable<string> setCookieHeaders, Uri? originUri)
     {
         foreach (var setCookieHeader in setCookieHeaders)
         {
@@ -92,7 +92,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
     ///     none apply. Cookies are ordered by longest path first (RFC 6265), preserving insertion
     ///     order within the same path length.
     /// </summary>
-    public string GetCookieHeaderFor(Uri requestUri)
+    public string? GetCookieHeaderFor(Uri requestUri)
     {
         if (_cookies.Count == 0)
         {
@@ -148,7 +148,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
     ///     RFC 6265 path-match: the request path equals the cookie path, or starts
     ///     with it at a '/' boundary. A null/root cookie path matches everything.
     /// </summary>
-    private static bool IsPathMatch(string cookiePath, string requestPath)
+    private static bool IsPathMatch(string? cookiePath, string requestPath)
     {
         if (string.IsNullOrEmpty(cookiePath))
         {
@@ -178,14 +178,14 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
     /// <summary>
     ///     Serializes the cookies to a string suitable for distributed caching, or null if the jar is empty.
     /// </summary>
-    public string Serialize() => _cookies.Count == 0 ? null : JsonSerializer.Serialize(_cookies);
+    public string? Serialize() => _cookies.Count == 0 ? null : JsonSerializer.Serialize(_cookies);
 
     /// <summary>
     ///     Deserializes a jar previously serialized with <see cref="Serialize" />.
     ///     Returns null when the value is empty or can't be parsed, so invalid
     ///     cache entries degrade to a fresh login instead of failing.
     /// </summary>
-    public static SLCookieJar Deserialize(string serialized)
+    public static SLCookieJar? Deserialize(string? serialized)
     {
         if (string.IsNullOrEmpty(serialized))
         {
@@ -194,7 +194,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
 
         try
         {
-            var cookies = JsonSerializer.Deserialize<List<SLCookie>>(serialized);
+            var cookies = JsonSerializer.Deserialize<List<SLCookie?>>(serialized);
 
             if (cookies == null || cookies.Count == 0 || cookies.Any(x => string.IsNullOrEmpty(x?.Name)))
             {
@@ -202,7 +202,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
             }
 
             var jar = new SLCookieJar();
-            jar._cookies.AddRange(cookies);
+            jar._cookies.AddRange(cookies!);
             return jar;
         }
         catch (JsonException)
@@ -214,7 +214,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
     /// <summary>
     ///     Parses a single Set-Cookie header value into a <see cref="SLCookie" />, or null if invalid.
     /// </summary>
-    private static SLCookie ParseSetCookieHeader(string setCookieHeader, Uri originUri)
+    private static SLCookie? ParseSetCookieHeader(string setCookieHeader, Uri? originUri)
     {
         if (string.IsNullOrWhiteSpace(setCookieHeader))
         {
@@ -300,7 +300,7 @@ internal sealed class SLCookieJar : IEnumerable<SLCookie>
     ///     Computes the RFC 6265 default-path for a cookie set without a path attribute:
     ///     the origin URL's path up to, but not including, its last '/'.
     /// </summary>
-    private static string GetDefaultPath(Uri originUri)
+    private static string GetDefaultPath(Uri? originUri)
     {
         var originPath = originUri?.AbsolutePath;
 

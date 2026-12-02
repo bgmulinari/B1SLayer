@@ -13,7 +13,7 @@ public class SLAttachment
     /// <summary>
     ///     Gets or sets the lines of the attachment entry.
     /// </summary>
-    public SLAttachmentLines[] Lines { get; set; }
+    public SLAttachmentLines[]? Lines { get; set; }
 }
 
 /// <summary>
@@ -24,22 +24,22 @@ public class SLAttachmentLines
     /// <summary>
     ///     Gets or sets the source path of the file.
     /// </summary>
-    public string SourcePath { get; set; }
+    public string? SourcePath { get; set; }
 
     /// <summary>
     ///     Gets or sets the file name.
     /// </summary>
-    public string FileName { get; set; }
+    public string? FileName { get; set; }
 
     /// <summary>
     ///     Gets or sets the file extension.
     /// </summary>
-    public string FileExtension { get; set; }
+    public string? FileExtension { get; set; }
 
     /// <summary>
     ///     Gets or sets the attachment date.
     /// </summary>
-    public string AttachmentDate { get; set; }
+    public string? AttachmentDate { get; set; }
 
     /// <summary>
     ///     Gets or sets the user ID.
@@ -49,5 +49,5 @@ public class SLAttachmentLines
     /// <summary>
     ///     Gets or sets the override indication.
     /// </summary>
-    public string Override { get; set; }
+    public string? Override { get; set; }
 }

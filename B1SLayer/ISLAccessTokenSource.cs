@@ -53,7 +53,7 @@ public sealed class SLAccessTokenRequest
     /// <param name="rejectedAccessToken">
     ///     The token the Service Layer rejected, when applicable.
     /// </param>
-    public SLAccessTokenRequest(bool forceRefresh, string rejectedAccessToken = null)
+    public SLAccessTokenRequest(bool forceRefresh, string? rejectedAccessToken = null)
     {
         ForceRefresh = forceRefresh;
         RejectedAccessToken = rejectedAccessToken;
@@ -74,7 +74,7 @@ public sealed class SLAccessTokenRequest
     ///     with the same token, this lets a cache return the token another caller has already refreshed instead of
     ///     refreshing it again. Never included in <see cref="ToString" />.
     /// </summary>
-    public string RejectedAccessToken { get; }
+    public string? RejectedAccessToken { get; }
 
     /// <summary>
     ///     Returns a description of this request that never includes the rejected token.

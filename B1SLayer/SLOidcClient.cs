@@ -40,16 +40,16 @@ public sealed class SLOidcClient : IDisposable
     // How long previous metadata is used without asking again during an outage, so renewals don't each wait for it
     private static readonly TimeSpan DiscoveryRetryInterval = TimeSpan.FromSeconds(30);
     private readonly bool _allowInsecureHttp;
-    private readonly SLClientCredential _clientCredential;
+    private readonly SLClientCredential? _clientCredential;
 
-    private readonly string _clientId;
+    private readonly string? _clientId;
     private readonly HttpClient _httpClient;
     private readonly SingleFlight<CachedMetadata> _metadataFlight = new();
     private readonly bool _ownsHttpClient;
     private readonly TimeSpan _providerMetadataLifetime;
     private readonly TimeSpan _requestTimeout;
     private readonly string _sldAddress;
-    private volatile CachedMetadata _metadata;
+    private volatile CachedMetadata? _metadata;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="SLOidcClient" /> class.
@@ -236,7 +236,7 @@ public sealed class SLOidcClient : IDisposable
     /// <exception cref="SLTimeoutException">
     ///     A server didn't respond within <see cref="SLOidcClientOptions.RequestTimeout" />.
     /// </exception>
-    public Task<SLTokenResponse> RefreshTokenAsync(string refreshToken, string scope = null, CancellationToken cancellationToken = default)
+    public Task<SLTokenResponse> RefreshTokenAsync(string refreshToken, string? scope = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(refreshToken))
         {
@@ -336,7 +336,7 @@ public sealed class SLOidcClient : IDisposable
         {
             0 => throw new SLAuthenticationException($"The user of the access token is not bound to a company with the schema name '{companySchemaName}'."),
             1 when string.IsNullOrEmpty(matches[0].CompanyId) => throw new SLAuthenticationException($"The SLD's CurrentUserInfo API returned no company ID for the company with the schema name '{companySchemaName}'."),
-            1 => matches[0].CompanyId,
+            1 => matches[0].CompanyId!,
             _ => throw new SLAuthenticationException($"More than one company bound to the user of the access token has the schema name '{companySchemaName}'. Select one through {nameof(GetCurrentUserInfoAsync)}.")
         };
     }
@@ -395,7 +395,7 @@ public sealed class SLOidcClient : IDisposable
     /// <param name="expirySkew">
     ///     How long before its expiry a token is renewed, 60 seconds by default.
     /// </param>
-    public SLCachingAccessTokenSource CreateRefreshTokenSource(SLTokenResponse initialTokens, Func<SLTokenResponse, CancellationToken, Task> onTokensRefreshed = null, TimeSpan? expirySkew = null)
+    public SLCachingAccessTokenSource CreateRefreshTokenSource(SLTokenResponse initialTokens, Func<SLTokenResponse, CancellationToken, Task>? onTokensRefreshed = null, TimeSpan? expirySkew = null)
     {
         if (initialTokens == null)
         {
@@ -491,7 +491,7 @@ public sealed class SLOidcClient : IDisposable
 
     private Uri ParseDiscoveryUri(string body)
     {
-        string discoveryUriValue = null;
+        string? discoveryUriValue = null;
 
         try
         {
@@ -554,7 +554,7 @@ public sealed class SLOidcClient : IDisposable
             return new SLOidcProviderMetadata
             {
                 DiscoveryUri = discoveryUri,
-                Issuer = issuer,
+                Issuer = issuer!,
                 TokenEndpoint = ParseEndpoint(root, "token_endpoint") ?? throw new SLAuthenticationException("The OpenID Connect discovery document has no token endpoint."),
                 AuthorizationEndpoint = ParseEndpoint(root, "authorization_endpoint"),
                 UserInfoEndpoint = ParseEndpoint(root, "userinfo_endpoint"),
@@ -569,7 +569,7 @@ public sealed class SLOidcClient : IDisposable
         }
     }
 
-    private Uri ParseEndpoint(JsonElement root, string name)
+    private Uri? ParseEndpoint(JsonElement root, string name)
     {
         var value = GetString(root, name);
 
@@ -606,20 +606,20 @@ public sealed class SLOidcClient : IDisposable
     /// <param name="cancellationToken">
     ///     A token to cancel the asynchronous operation.
     /// </param>
-    private async Task<SLTokenResponse> RequestTokenAsync(List<KeyValuePair<string, string>> form, string currentRefreshToken, CancellationToken cancellationToken)
+    private async Task<SLTokenResponse> RequestTokenAsync(List<KeyValuePair<string, string>> form, string? currentRefreshToken, CancellationToken cancellationToken)
     {
         EnsureClientId();
 
         var metadata = await GetProviderMetadataAsync(cancellationToken).ConfigureAwait(false);
         var requestedAtUtc = UtcNow();
 
-        form.Add(new KeyValuePair<string, string>("client_id", _clientId));
+        form.Add(new KeyValuePair<string, string>("client_id", _clientId!));
 
         if (_clientCredential != null)
         {
             try
             {
-                await _clientCredential.AddToTokenRequestAsync(form, _clientId, metadata.TokenEndpoint, requestedAtUtc, cancellationToken).ConfigureAwait(false);
+                await _clientCredential.AddToTokenRequestAsync(form, _clientId!, metadata.TokenEndpoint, requestedAtUtc, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -638,7 +638,7 @@ public sealed class SLOidcClient : IDisposable
     /// <summary>
     ///     Parses a successful token response. Nothing in the body makes it into an exception, as it holds tokens.
     /// </summary>
-    private static SLTokenResponse ParseTokenResponse(string body, DateTimeOffset requestedAtUtc, string currentRefreshToken)
+    private static SLTokenResponse ParseTokenResponse(string body, DateTimeOffset requestedAtUtc, string? currentRefreshToken)
     {
         try
         {
@@ -693,8 +693,8 @@ public sealed class SLOidcClient : IDisposable
 
     private static SLAuthenticationException CreateTokenErrorException(HttpStatusCode statusCode, string body)
     {
-        string error = null;
-        string errorDescription = null;
+        string? error = null;
+        string? errorDescription = null;
 
         try
         {
@@ -778,7 +778,7 @@ public sealed class SLOidcClient : IDisposable
         }
     }
 
-    private static string GetString(JsonElement element, string name)
+    private static string? GetString(JsonElement element, string name)
     {
         if (!element.TryGetProperty(name, out var value))
         {

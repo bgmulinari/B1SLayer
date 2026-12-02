@@ -37,7 +37,7 @@ public class SLBatchRequest
     ///     set.
     ///     This is optional for OData Version 3 (b1s/v1) but mandatory for OData Version 4 (b1s/v2).
     /// </param>
-    public SLBatchRequest(HttpMethod httpMethod, string resource, object data = null, int? contentID = null)
+    public SLBatchRequest(HttpMethod httpMethod, string resource, object? data = null, int? contentID = null)
     {
         HttpMethod = httpMethod;
         Resource = resource;
@@ -48,17 +48,17 @@ public class SLBatchRequest
     /// <summary>
     ///     Gets or sets the HTTP method to be used for this request.
     /// </summary>
-    public HttpMethod HttpMethod { get; set; }
+    public HttpMethod HttpMethod { get; set; } = null!;
 
     /// <summary>
     ///     Gets or sets the Service Layer resource to be requested.
     /// </summary>
-    public string Resource { get; set; }
+    public string Resource { get; set; } = null!;
 
     /// <summary>
     ///     Gets or sets the JSON body to be sent. It can be either an object to be serialized as JSON or a JSON string.
     /// </summary>
-    public object Data { get; set; }
+    public object? Data { get; set; }
 
     /// <summary>
     ///     Gets or sets the Content-ID for this request, an entity reference that can be used by subsequent requests to refer
@@ -76,7 +76,7 @@ public class SLBatchRequest
     ///     Gets or sets the <see cref="System.Text.Json.JsonSerializerOptions" /> to be used for this request.
     ///     When not set, the connection's <see cref="SLConnection.JsonSerializerOptions" /> is used.
     /// </summary>
-    public JsonSerializerOptions JsonSerializerOptions { get; set; }
+    public JsonSerializerOptions? JsonSerializerOptions { get; set; }
 
     /// <summary>
     ///     Gets or sets the HTTP message version to be used for this request. Version 1.1 will be used by default.

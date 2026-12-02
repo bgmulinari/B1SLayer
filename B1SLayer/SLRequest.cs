@@ -66,7 +66,7 @@ public partial class SLRequest
     ///     The serializer options for this request, or null to use the connection's
     ///     <see cref="SLConnection.JsonSerializerOptions" />.
     /// </summary>
-    internal JsonSerializerOptions SerializerOptions { get; set; }
+    internal JsonSerializerOptions? SerializerOptions { get; set; }
 
     /// <summary>
     ///     The effective serializer options for this request, honoring the request-level override.
@@ -77,7 +77,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets the clause to be used to filter records.
     /// </summary>
-    public SLRequest Filter(string filter)
+    public SLRequest Filter(string? filter)
     {
         SetQueryParamValue("$filter", filter);
         return this;
@@ -86,7 +86,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets the explicit properties that should be returned.
     /// </summary>
-    public SLRequest Select(string select)
+    public SLRequest Select(string? select)
     {
         SetQueryParamValue("$select", select);
         return this;
@@ -95,7 +95,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets the order in which entities should be returned.
     /// </summary>
-    public SLRequest OrderBy(string orderBy)
+    public SLRequest OrderBy(string? orderBy)
     {
         SetQueryParamValue("$orderby", orderBy);
         return this;
@@ -127,7 +127,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets the aggregation expression.
     /// </summary>
-    public SLRequest Apply(string apply)
+    public SLRequest Apply(string? apply)
     {
         SetQueryParamValue("$apply", apply);
         return this;
@@ -136,7 +136,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets the navigation properties to be retrieved.
     /// </summary>
-    public SLRequest Expand(string expand)
+    public SLRequest Expand(string? expand)
     {
         SetQueryParamValue("$expand", expand);
         return this;
@@ -145,7 +145,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets a custom query parameter to be sent. A null value removes the parameter.
     /// </summary>
-    public SLRequest SetQueryParam(string name, string value)
+    public SLRequest SetQueryParam(string name, string? value)
     {
         SetQueryParamValue(name, value);
         return this;
@@ -203,7 +203,7 @@ public partial class SLRequest
     /// <param name="etag">
     ///     The ETag returned by a previous Service Layer request, such as through <see cref="GetWithETagAsync{T}" />.
     /// </param>
-    public SLRequest WithETag(string etag)
+    public SLRequest WithETag(string? etag)
     {
         SetHeaderValue("If-Match", etag);
         return this;
@@ -218,7 +218,7 @@ public partial class SLRequest
     /// <param name="value">
     ///     The value of the header.
     /// </param>
-    public SLRequest WithHeader(string name, object value)
+    public SLRequest WithHeader(string name, object? value)
     {
         // Convert.ToString(null) returns an empty string, which would defeat the removal-by-null contract
         SetHeaderValue(name, value == null ? null : Convert.ToString(value, CultureInfo.InvariantCulture)?.Trim());
@@ -274,7 +274,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets a custom <see cref="JsonSerializerOptions" /> to be used for this request.
     /// </summary>
-    public SLRequest WithJsonSerializerOptions(JsonSerializerOptions jsonSerializerOptions)
+    public SLRequest WithJsonSerializerOptions(JsonSerializerOptions? jsonSerializerOptions)
     {
         SerializerOptions = jsonSerializerOptions;
         return this;

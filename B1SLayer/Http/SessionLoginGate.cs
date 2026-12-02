@@ -18,7 +18,7 @@ internal sealed class SessionLoginGate
     private static readonly Dictionary<string, SessionLoginGate> Gates = new(StringComparer.Ordinal);
 
     // The turns held by the async flow that is running, innermost first
-    private static readonly AsyncLocal<Turn> CurrentTurn = new();
+    private static readonly AsyncLocal<Turn?> CurrentTurn = new();
 
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private readonly string _sessionCacheKey;
@@ -129,7 +129,7 @@ internal sealed class SessionLoginGate
     /// </summary>
     internal sealed class Turn : IDisposable
     {
-        private SessionLoginGate _gate;
+        private SessionLoginGate? _gate;
 
         internal Turn(SessionLoginGate gate)
         {
@@ -139,7 +139,7 @@ internal sealed class SessionLoginGate
 
         internal string SessionCacheKey { get; }
 
-        internal Turn Outer { get; private set; }
+        internal Turn? Outer { get; private set; }
 
         internal bool IsHeld => Volatile.Read(ref _gate) != null;
 

@@ -42,14 +42,14 @@ public sealed class SLCachingAccessTokenSource : ISLAccessTokenSource
     private readonly Func<CancellationToken, Task<SLTokenResponse>> _acquireToken;
     private readonly TimeSpan _expirySkew;
     private readonly object _invalidationGate = new();
-    private readonly Func<SLTokenResponse, CancellationToken, Task> _onAcquired;
+    private readonly Func<SLTokenResponse, CancellationToken, Task>? _onAcquired;
     private readonly SingleFlight<CachedToken> _singleFlight = new();
     private readonly Func<DateTimeOffset> _utcNow;
-    private volatile CachedToken _current;
+    private volatile CachedToken? _current;
     private long _earlyRenewalNotBeforeTicks;
     private int _failedGeneration;
     private int _generation;
-    private SLAuthenticationException _persistenceFailure;
+    private SLAuthenticationException? _persistenceFailure;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="SLCachingAccessTokenSource" /> class.
@@ -85,9 +85,9 @@ public sealed class SLCachingAccessTokenSource : ISLAccessTokenSource
     internal SLCachingAccessTokenSource(
         Func<CancellationToken, Task<SLTokenResponse>> acquireToken,
         TimeSpan? expirySkew,
-        SLTokenResponse initialToken,
-        Func<DateTimeOffset> utcNow,
-        Func<SLTokenResponse, CancellationToken, Task> onAcquired = null)
+        SLTokenResponse? initialToken,
+        Func<DateTimeOffset>? utcNow,
+        Func<SLTokenResponse, CancellationToken, Task>? onAcquired = null)
     {
         _acquireToken = acquireToken ?? throw new ArgumentNullException(nameof(acquireToken));
         _expirySkew = expirySkew ?? DefaultExpirySkew;
@@ -148,7 +148,7 @@ public sealed class SLCachingAccessTokenSource : ISLAccessTokenSource
 
         // Checked again where no acquisition can be in flight, as another caller may have completed one since the check above.
         // A forced refresh that went ahead regardless would spend a rotating refresh token for nothing
-        CachedToken acquired = null;
+        CachedToken? acquired = null;
 
         // The acquisition in flight may have started before an invalidation this caller already
         // saw, in which case neither its token nor its failure is meant for this caller

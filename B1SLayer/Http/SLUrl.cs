@@ -200,7 +200,7 @@ internal static class SLUrl
             return value;
         }
 
-        StringBuilder result = null;
+        StringBuilder? result = null;
 
         for (var i = 0; i < value.Length; i++)
         {

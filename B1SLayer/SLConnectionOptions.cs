@@ -18,23 +18,23 @@ public class SLConnectionOptions
     /// <summary>
     ///     Gets or sets the Service Layer root URI. The expected format is https://[server]:[port]/b1s/[version]
     /// </summary>
-    public Uri ServiceLayerRoot { get; set; }
+    public Uri? ServiceLayerRoot { get; set; }
 
     /// <summary>
     ///     Gets or sets the Company database (schema) to connect to.
     ///     Requests sent with an access token select the company through <see cref="CompanyId" /> or the identity instead.
     /// </summary>
-    public string CompanyDB { get; set; }
+    public string? CompanyDB { get; set; }
 
     /// <summary>
     ///     Gets or sets the SAP user to be used for the Service Layer authentication.
     /// </summary>
-    public string UserName { get; set; }
+    public string? UserName { get; set; }
 
     /// <summary>
     ///     Gets or sets the password for the provided user.
     /// </summary>
-    public string Password { get; set; }
+    public string? Password { get; set; }
 
     /// <summary>
     ///     Gets or sets the language code to be used. Specify a code if you want error messages in some specific language
@@ -60,7 +60,7 @@ public class SLConnectionOptions
     ///     Sign-On (SSO) authentication
     ///     (SAPbouiCOM.Framework.Application.SBO_Application.Company.GetServiceLayerConnectionContext).
     /// </summary>
-    public Func<string, string> GetServiceLayerConnectionContext { get; set; }
+    public Func<string, string>? GetServiceLayerConnectionContext { get; set; }
 
     /// <summary>
     ///     Gets or sets the timeout value in minutes for a Service Layer session when using Single Sign-On (SSO)
@@ -80,13 +80,13 @@ public class SLConnectionOptions
     ///     provided, a request sent with an access token never falls back to a login. Can not be combined with
     ///     <see cref="IdentityResolver" />.
     /// </remarks>
-    public ISLAccessTokenSource AccessTokenSource { get; set; }
+    public ISLAccessTokenSource? AccessTokenSource { get; set; }
 
     /// <summary>
     ///     Gets or sets the SLD company ID sent with <see cref="AccessTokenSource" /> in the X-b1-companyid header,
     ///     as obtained from <see cref="SLOidcClient.GetCompanyIdAsync" />. This is not the company database name.
     /// </summary>
-    public string CompanyId { get; set; }
+    public string? CompanyId { get; set; }
 
     /// <summary>
     ///     Gets or sets the delegate that decides which identity each request runs with, when it is sent. It lets a single
@@ -104,7 +104,7 @@ public class SLConnectionOptions
     ///         Can not be combined with <see cref="AccessTokenSource" />.
     ///     </para>
     /// </remarks>
-    public Func<CancellationToken, Task<SLRequestIdentity>> IdentityResolver { get; set; }
+    public Func<CancellationToken, Task<SLRequestIdentity>>? IdentityResolver { get; set; }
 
     /// <summary>
     ///     Gets or sets whether the server certificate is validated for requests sent with an access token. The default
@@ -132,7 +132,7 @@ public class SLConnectionOptions
     ///     Can not be combined with <see cref="HttpClient" /> or <see cref="HttpMessageHandler" />, where it couldn't be
     ///     honored.
     /// </remarks>
-    public Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> AccessTokenServerCertificateValidationCallback { get; set; }
+    public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? AccessTokenServerCertificateValidationCallback { get; set; }
 
     /// <summary>
     ///     Gets or sets whether access tokens may be sent to a <see cref="ServiceLayerRoot" /> that isn't HTTPS. The default
@@ -152,7 +152,7 @@ public class SLConnectionOptions
     ///     by B1SLayer will not be sent and, when using access tokens, a cookie stored by the handler could override
     ///     the token. Can not be combined with <see cref="HttpMessageHandler" />.
     /// </remarks>
-    public HttpClient HttpClient { get; set; }
+    public HttpClient? HttpClient { get; set; }
 
     /// <summary>
     ///     Gets or sets whether requests rely on the session the browser already holds, as in a tile extension
@@ -197,7 +197,7 @@ public class SLConnectionOptions
     ///     a handler that follows redirects internally (AllowAutoRedirect = true) hides those hops from B1SLayer.
     ///     Can not be combined with <see cref="HttpClient" />.
     /// </remarks>
-    public HttpMessageHandler HttpMessageHandler { get; set; }
+    public HttpMessageHandler? HttpMessageHandler { get; set; }
 
     /// <summary>
     ///     Gets or sets whether the server certificate should be validated for session requests. The default value is false,
@@ -222,7 +222,7 @@ public class SLConnectionOptions
     ///     Only applied when B1SLayer creates its own handler, that is, when neither
     ///     <see cref="HttpClient" /> nor <see cref="HttpMessageHandler" /> is provided.
     /// </remarks>
-    public Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> ServerCertificateValidationCallback { get; set; }
+    public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? ServerCertificateValidationCallback { get; set; }
 
     /// <summary>
     ///     Gets or sets the default timeout for each request. The default value is 100 seconds.
@@ -236,13 +236,13 @@ public class SLConnectionOptions
     ///     By default, null values are ignored when serializing. Can be overridden per request with
     ///     <see cref="SLRequest.WithJsonSerializerOptions(JsonSerializerOptions)" />.
     /// </summary>
-    public JsonSerializerOptions JsonSerializerOptions { get; set; }
+    public JsonSerializerOptions? JsonSerializerOptions { get; set; }
 
     /// <summary>
     ///     Gets or sets the <see cref="IDistributedCache" /> implementation to be used for session management.
     ///     When not provided, <see cref="B1SLayerSettings.DistributedCache" /> is used.
     /// </summary>
-    public IDistributedCache DistributedCache { get; set; }
+    public IDistributedCache? DistributedCache { get; set; }
 
     /// <summary>
     ///     Gets or sets the lock held while logging in to the session, for applications that share a session between
@@ -253,5 +253,5 @@ public class SLConnectionOptions
     ///     The connections of one process sharing a session log in one at a time without it. Doesn't apply to single
     ///     sign-on, where the session comes from the SAP Business One client.
     /// </remarks>
-    public ISLSessionLock SessionLock { get; set; }
+    public ISLSessionLock? SessionLock { get; set; }
 }

@@ -13,19 +13,19 @@ public sealed class SLOidcClientOptions
     /// <summary>
     ///     Gets or sets the address of the System Landscape Directory (SLD). The expected format is https://[server]:40000
     /// </summary>
-    public Uri SldAddress { get; set; }
+    public Uri? SldAddress { get; set; }
 
     /// <summary>
     ///     Gets or sets the client ID registered in the SAP Business One Extension Single Sign-On Manager.
     ///     Required for token requests, but not for discovery or company lookups.
     /// </summary>
-    public string ClientId { get; set; }
+    public string? ClientId { get; set; }
 
     /// <summary>
     ///     Gets or sets the credential of the client. Required for the client credentials grant, and for refreshing
     ///     the tokens of a confidential client. A public client, like a desktop app, doesn't have one.
     /// </summary>
-    public SLClientCredential ClientCredential { get; set; }
+    public SLClientCredential? ClientCredential { get; set; }
 
     /// <summary>
     ///     Gets or sets a custom <see cref="System.Net.Http.HttpClient" /> to be used for the requests. It is not modified or
@@ -36,7 +36,7 @@ public sealed class SLOidcClientOptions
     ///     not follow redirects, as a redirect could otherwise take a client credential elsewhere.
     ///     Can not be combined with <see cref="HttpMessageHandler" />.
     /// </remarks>
-    public HttpClient HttpClient { get; set; }
+    public HttpClient? HttpClient { get; set; }
 
     /// <summary>
     ///     Gets or sets a custom <see cref="System.Net.Http.HttpMessageHandler" /> to be used for the requests. It is not
@@ -47,7 +47,7 @@ public sealed class SLOidcClientOptions
     ///     not follow redirects, as a redirect could otherwise take a client credential elsewhere.
     ///     Can not be combined with <see cref="HttpClient" />.
     /// </remarks>
-    public HttpMessageHandler HttpMessageHandler { get; set; }
+    public HttpMessageHandler? HttpMessageHandler { get; set; }
 
     /// <summary>
     ///     Gets or sets whether the server certificate is validated. The default value is true, as client credentials
@@ -69,7 +69,7 @@ public sealed class SLOidcClientOptions
     ///     <see cref="ValidateServerCertificate" />. Can not be combined with <see cref="HttpClient" /> or
     ///     <see cref="HttpMessageHandler" />.
     /// </summary>
-    public Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> ServerCertificateValidationCallback { get; set; }
+    public Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? ServerCertificateValidationCallback { get; set; }
 
     /// <summary>
     ///     Gets or sets whether HTTP is allowed for the SLD, the issuer and its endpoints. The default value

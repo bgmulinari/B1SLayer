@@ -76,16 +76,16 @@ public partial class SLConnection
     internal async Task<T> ExecuteRequestAsync<T>(
         Func<SLRequestCredential, CancellationToken, Task<HttpRequestMessage>> requestFactory,
         Func<HttpResponseMessage, Task<T>> responseHandler,
-        Func<HttpStatusCode, bool> isAllowedStatus = null,
+        Func<HttpStatusCode, bool>? isAllowedStatus = null,
         HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead,
         TimeSpan? requestTimeout = null,
-        byte[] capturedRequestBody = null,
+        byte[]? capturedRequestBody = null,
         CancellationToken cancellationToken = default)
     {
         var loginReattempted = false;
         var tokenRefreshAttempted = false;
-        string rejectedAccessToken = null;
-        List<Exception> exceptions = null;
+        string? rejectedAccessToken = null;
+        List<Exception>? exceptions = null;
 
         if (NumberOfAttempts < 1)
         {
@@ -117,7 +117,7 @@ public partial class SLConnection
             {
                 EnsureSessionCredentials();
 
-                SLCookieJar sessionCookies;
+                SLCookieJar? sessionCookies;
 
                 try
                 {
@@ -240,7 +240,7 @@ public partial class SLConnection
                 continue;
             }
 
-            var response = callContext.ResponseMessage;
+            var response = callContext.ResponseMessage!;
 
             try
             {
@@ -256,7 +256,7 @@ public partial class SLConnection
             }
         }
 
-        var uniqueExceptions = exceptions.Distinct(new ExceptionEqualityComparer());
+        var uniqueExceptions = exceptions!.Distinct(new ExceptionEqualityComparer());
 
         if (uniqueExceptions.Count() == 1)
         {
@@ -286,7 +286,7 @@ public partial class SLConnection
     private async Task RaiseOnErrorBeforeSendAsync(
         Func<SLRequestCredential, CancellationToken, Task<HttpRequestMessage>> requestFactory,
         SLRequestCredential credential,
-        byte[] capturedRequestBody,
+        byte[]? capturedRequestBody,
         int attemptNumber,
         Exception exception)
     {
@@ -295,7 +295,7 @@ public partial class SLConnection
             return;
         }
 
-        HttpRequestMessage requestMessage = null;
+        HttpRequestMessage? requestMessage = null;
 
         try
         {
@@ -337,10 +337,10 @@ public partial class SLConnection
     private async Task<SLCallContext> SendCoreAsync(
         HttpRequestMessage requestMessage,
         SLRequestCredential credential,
-        Func<HttpStatusCode, bool> isAllowedStatus,
+        Func<HttpStatusCode, bool>? isAllowedStatus,
         HttpCompletionOption completionOption,
         TimeSpan? requestTimeout,
-        byte[] capturedRequestBody,
+        byte[]? capturedRequestBody,
         int attemptNumber,
         CancellationToken cancellationToken)
     {
@@ -356,7 +356,7 @@ public partial class SLConnection
         await RaiseEventsAsync(_beforeCallHandlers, callContext).ConfigureAwait(false);
 
         var effectiveTimeout = requestTimeout ?? DefaultRequestTimeout;
-        CancellationTokenSource timeoutTokenSource = null;
+        CancellationTokenSource? timeoutTokenSource = null;
         var sendToken = cancellationToken;
 
         if (effectiveTimeout != Timeout.InfiniteTimeSpan)
@@ -448,7 +448,7 @@ public partial class SLConnection
         SLCallContext callContext, HttpCompletionOption completionOption, CancellationToken sendToken)
     {
         var currentRequest = requestMessage;
-        SLCookieJar chainCookies = null;
+        SLCookieJar? chainCookies = null;
         var redirectCount = 0;
 
         try
@@ -485,7 +485,7 @@ public partial class SLConnection
                 }
 
                 var redirectRequest = redirectCount < MaxRedirects
-                    ? BuildRedirectRequestMessage(currentRequest, response, chainCookies ?? credential.SessionCookies, credential, requestMessage.RequestUri)
+                    ? BuildRedirectRequestMessage(currentRequest, response, chainCookies ?? credential.SessionCookies, credential, requestMessage.RequestUri!)
                     : null;
 
                 if (redirectRequest == null)
@@ -524,7 +524,7 @@ public partial class SLConnection
     ///     <see cref="PrepareForSend" />; any other redirect is handed back as the final response, so the token never leaves
     ///     it.
     /// </summary>
-    private static HttpRequestMessage BuildRedirectRequestMessage(HttpRequestMessage previousRequest, HttpResponseMessage redirectResponse, SLCookieJar cookieJar,
+    private static HttpRequestMessage? BuildRedirectRequestMessage(HttpRequestMessage previousRequest, HttpResponseMessage redirectResponse, SLCookieJar? cookieJar,
         SLRequestCredential credential, Uri originalUri)
     {
         var statusCode = (int)redirectResponse.StatusCode;
@@ -534,10 +534,10 @@ public partial class SLConnection
             return null;
         }
 
-        var targetUri = location.IsAbsoluteUri ? location : new Uri(previousRequest.RequestUri, location);
+        var targetUri = location.IsAbsoluteUri ? location : new Uri(previousRequest.RequestUri!, location);
 
         // A downgrade from https to http would leak the session cookies over an insecure channel
-        if (string.Equals(previousRequest.RequestUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(previousRequest.RequestUri!.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(targetUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -584,7 +584,7 @@ public partial class SLConnection
     /// <summary>
     ///     Creates an <see cref="HttpRequestMessage" /> for the given resource under the Service Layer root.
     /// </summary>
-    private HttpRequestMessage CreateResourceRequestMessage(HttpMethod method, string resource, SLCookieJar sessionCookies = null, HttpContent content = null)
+    private HttpRequestMessage CreateResourceRequestMessage(HttpMethod method, string resource, SLCookieJar? sessionCookies = null, HttpContent? content = null)
     {
         var requestMessage = new HttpRequestMessage(method, SLUrl.AppendPathSegment(ServiceLayerRoot.ToString(), resource)) { Content = content };
         AttachSessionCookies(requestMessage, sessionCookies);
@@ -595,9 +595,9 @@ public partial class SLConnection
     ///     Attaches the given session cookies to the request message as a single Cookie header,
     ///     the only shape in which the manually managed cookies reach the wire.
     /// </summary>
-    internal static void AttachSessionCookies(HttpRequestMessage requestMessage, SLCookieJar sessionCookies)
+    internal static void AttachSessionCookies(HttpRequestMessage requestMessage, SLCookieJar? sessionCookies)
     {
-        var cookieHeader = sessionCookies?.GetCookieHeaderFor(requestMessage.RequestUri);
+        var cookieHeader = sessionCookies?.GetCookieHeaderFor(requestMessage.RequestUri!);
 
         if (cookieHeader == null)
         {
@@ -693,7 +693,7 @@ public partial class SLConnection
         using var requestMessage = new HttpRequestMessage(HttpMethod.Get, new Uri(ServiceLayerRoot, "/" + path));
 
         var callContext = await SendCoreAsync(requestMessage, SLRequestCredential.None, _ => true, HttpCompletionOption.ResponseContentRead, null, null, 1, cancellationToken).ConfigureAwait(false);
-        using var response = callContext.ResponseMessage;
+        using var response = callContext.ResponseMessage!;
         var responseContent = await response.ReadStringAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -825,14 +825,14 @@ public partial class SLConnection
     /// </remarks>
     private class ExceptionEqualityComparer : IEqualityComparer<Exception>
     {
-        public bool Equals(Exception e1, Exception e2)
+        public bool Equals(Exception? e1, Exception? e2)
         {
             if (e2 == null && e1 == null)
             {
                 return true;
             }
 
-            if (e1 == null | e2 == null)
+            if (e1 == null || e2 == null)
             {
                 return false;
             }

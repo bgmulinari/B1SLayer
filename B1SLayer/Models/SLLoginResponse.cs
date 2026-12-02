@@ -10,12 +10,12 @@ public class SLLoginResponse
     /// <summary>
     ///     Gets or sets the session ID of the session.
     /// </summary>
-    public string SessionId { get; set; }
+    public string? SessionId { get; set; }
 
     /// <summary>
     ///     Gets or sets the SBO version.
     /// </summary>
-    public string Version { get; set; }
+    public string? Version { get; set; }
 
     /// <summary>
     ///     Gets or sets the session timeout.

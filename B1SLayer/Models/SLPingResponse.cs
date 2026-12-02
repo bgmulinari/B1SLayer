@@ -13,13 +13,13 @@ public class SLPingResponse
     ///     Gets or sets the message of a ping response.
     /// </summary>
     [JsonPropertyName("message")]
-    public string Message { get; set; }
+    public string? Message { get; set; }
 
     /// <summary>
     ///     Gets or sets the sender of a ping response.
     /// </summary>
     [JsonPropertyName("sender")]
-    public string Sender { get; set; }
+    public string? Sender { get; set; }
 
     /// <summary>
     ///     Gets or sets the timestamp of a ping response.

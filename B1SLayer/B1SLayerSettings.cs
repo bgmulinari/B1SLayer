@@ -18,5 +18,5 @@ public static class B1SLayerSettings
     ///     processes through the <see cref="DistributedCache" />. None by default, in which case only the connections
     ///     of the same process log in one at a time.
     /// </summary>
-    public static ISLSessionLock SessionLock { get; set; }
+    public static ISLSessionLock? SessionLock { get; set; }
 }

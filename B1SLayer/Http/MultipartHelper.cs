@@ -81,7 +81,7 @@ internal static class MultipartHelper
 
         // HTTP/MIME requires CRLF line endings regardless of the platform's default
         using var writer = new StreamWriter(memoryStream, new UTF8Encoding(false), 1024, true) { NewLine = "\r\n" };
-        writer.WriteLine($"{request.Method} {request.RequestUri.PathAndQuery} HTTP/{request.Version}");
+        writer.WriteLine($"{request.Method} {request.RequestUri!.PathAndQuery} HTTP/{request.Version}");
         writer.WriteLine($"Host: {request.RequestUri.Host}:{request.RequestUri.Port}");
 
         foreach (var header in request.Headers)
@@ -125,8 +125,8 @@ internal static class MultipartHelper
         var multipartContent = new MultipartContent(subtype, "boundary_" + Guid.NewGuid());
 
         // Removes double quotes from boundary, otherwise the request fails with error 405 Method Not Allowed
-        var boundary = multipartContent.Headers.ContentType.Parameters.First(x => x.Name.Equals("boundary", StringComparison.OrdinalIgnoreCase));
-        boundary.Value = boundary.Value.Replace("\"", string.Empty);
+        var boundary = multipartContent.Headers.ContentType!.Parameters.First(x => x.Name.Equals("boundary", StringComparison.OrdinalIgnoreCase));
+        boundary.Value = boundary.Value!.Replace("\"", string.Empty);
 
         foreach (var part in parts)
         {

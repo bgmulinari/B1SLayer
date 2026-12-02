@@ -29,24 +29,24 @@ public class SLCallContext
     ///     null in the unlikely case that it couldn't be built, and for such a failure <see cref="Identity" /> is null if the
     ///     identity is what failed.
     /// </remarks>
-    public HttpRequestMessage RequestMessage { get; internal set; }
+    public HttpRequestMessage? RequestMessage { get; internal set; }
 
     /// <summary>
     ///     Gets the HTTP response message of this call. Null in BeforeCall or when the call failed without a response.
     /// </summary>
-    public HttpResponseMessage ResponseMessage { get; internal set; }
+    public HttpResponseMessage? ResponseMessage { get; internal set; }
 
     /// <summary>
     ///     Gets the JSON body sent in the request, when applicable.
     ///     Null for requests without a body, binary/multipart requests and the Login request.
     /// </summary>
-    public string RequestBody => RequestBodyBytes == null ? null : Encoding.UTF8.GetString(RequestBodyBytes);
+    public string? RequestBody => RequestBodyBytes == null ? null : Encoding.UTF8.GetString(RequestBodyBytes);
 
     /// <summary>
     ///     Gets the exception that caused the call to fail, or null when the call succeeded.
     ///     For HTTP error responses this is the <see cref="SLException" /> carrying the parsed error details.
     /// </summary>
-    public Exception Exception { get; internal set; }
+    public Exception? Exception { get; internal set; }
 
     /// <summary>
     ///     Gets the 1-based number of this attempt within the connection's retry policy.
@@ -57,7 +57,7 @@ public class SLCallContext
     /// <summary>
     ///     Gets the identity this call runs with, or null for a call that doesn't authenticate (Login and Ping).
     /// </summary>
-    public SLRequestIdentity Identity { get; internal set; }
+    public SLRequestIdentity? Identity { get; internal set; }
 
     /// <summary>
     ///     Gets the UTC timestamp when the request was sent.
@@ -88,12 +88,12 @@ public class SLCallContext
     /// <summary>
     ///     The captured request body bytes backing <see cref="RequestBody" />.
     /// </summary>
-    internal byte[] RequestBodyBytes { get; set; }
+    internal byte[]? RequestBodyBytes { get; set; }
 
     /// <summary>
     ///     The cookies accumulated from the Set-Cookie headers of every response in this call's
     ///     redirect chain, or null when no response set any cookie. Seeded from the request's own
     ///     cookie jar so redirect hops send the updated cookie set.
     /// </summary>
-    internal SLCookieJar ResponseCookies { get; set; }
+    internal SLCookieJar? ResponseCookies { get; set; }
 }

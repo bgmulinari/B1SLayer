@@ -96,7 +96,7 @@ public sealed class SessionLock(IDistributedLockProvider locks) : ISLSessionLock
 {
     // Returning null when the lock isn't acquired in time lets the login proceed without it. The name must differ
     // from the cache key, as a lock kept in the same store as the cache would otherwise overwrite the session
-    public async Task<IAsyncDisposable> AcquireAsync(string sessionCacheKey, CancellationToken cancellationToken = default) =>
+    public async Task<IAsyncDisposable?> AcquireAsync(string sessionCacheKey, CancellationToken cancellationToken = default) =>
         await locks.TryAcquireLockAsync($"Login:{sessionCacheKey}", TimeSpan.FromSeconds(15), cancellationToken);
 }
 ```

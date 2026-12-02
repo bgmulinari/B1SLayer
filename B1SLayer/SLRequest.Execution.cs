@@ -54,7 +54,7 @@ public partial class SLRequest
     /// <param name="cancellationToken">
     ///     A token to cancel the asynchronous operation.
     /// </param>
-    public Task<(T Result, string ETag)> GetWithETagAsync<T>(bool unwrapCollection = true, CancellationToken cancellationToken = default)
+    public Task<(T Result, string? ETag)> GetWithETagAsync<T>(bool unwrapCollection = true, CancellationToken cancellationToken = default)
     {
         return SendAsync(HttpMethod.Get,
             null,
@@ -146,7 +146,7 @@ public partial class SLRequest
                         var responseStream = await response.ReadJsonStreamAsync(cancellationToken).ConfigureAwait(false);
                         var currentResult = await JsonSerializer.DeserializeAsync<SLCollectionRoot<T>>(responseStream, EffectiveSerializerOptions, cancellationToken).ConfigureAwait(false);
 
-                        allResultsList.AddRange(currentResult.Value);
+                        allResultsList.AddRange(currentResult!.Value);
                         skip = currentResult.NextSkip;
                         return 0;
                     },
@@ -186,7 +186,7 @@ public partial class SLRequest
     /// <param name="cancellationToken">
     ///     A token to cancel the asynchronous operation.
     /// </param>
-    public Task<T> GetAnonymousTypeAsync<T>(T anonymousTypeObject, JsonSerializerOptions jsonSerializerOptions = null, CancellationToken cancellationToken = default)
+    public Task<T> GetAnonymousTypeAsync<T>(T anonymousTypeObject, JsonSerializerOptions? jsonSerializerOptions = null, CancellationToken cancellationToken = default)
     {
         return SendAsync(HttpMethod.Get,
             null,
@@ -194,7 +194,7 @@ public partial class SLRequest
             async response =>
             {
                 var responseStream = await response.ReadJsonStreamAsync(cancellationToken).ConfigureAwait(false);
-                return await JsonSerializer.DeserializeAsync<T>(responseStream, jsonSerializerOptions ?? EffectiveSerializerOptions, cancellationToken).ConfigureAwait(false);
+                return (await JsonSerializer.DeserializeAsync<T>(responseStream, jsonSerializerOptions ?? EffectiveSerializerOptions, cancellationToken).ConfigureAwait(false))!;
             },
             cancellationToken: cancellationToken);
     }
@@ -514,7 +514,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets a query parameter, replacing an existing one with the same name. A null value removes the parameter.
     /// </summary>
-    private void SetQueryParamValue(string name, string value)
+    private void SetQueryParamValue(string name, string? value)
     {
         var index = QueryParams.FindIndex(x => string.Equals(x.Key, name, StringComparison.Ordinal));
 
@@ -538,7 +538,7 @@ public partial class SLRequest
     /// <summary>
     ///     Sets a header, replacing an existing one with the same name. A null value removes the header.
     /// </summary>
-    private void SetHeaderValue(string name, string value)
+    private void SetHeaderValue(string name, string? value)
     {
         var index = Headers.FindIndex(x => string.Equals(x.Key, name, StringComparison.OrdinalIgnoreCase));
 
@@ -607,7 +607,7 @@ public partial class SLRequest
     ///     Builds a fresh <see cref="HttpRequestMessage" /> for this request.
     ///     A new message must be built for each attempt, as they can not be reused.
     /// </summary>
-    internal HttpRequestMessage BuildRequestMessage(HttpMethod method, HttpContent content, SLCookieJar sessionCookies)
+    internal HttpRequestMessage BuildRequestMessage(HttpMethod method, HttpContent? content, SLCookieJar? sessionCookies)
     {
         var requestMessage = new HttpRequestMessage(method, BuildUri()) { Content = content };
 
@@ -647,7 +647,7 @@ public partial class SLRequest
     /// <summary>
     ///     Executes this request through the connection's retry pipeline, building a fresh request message for each attempt.
     /// </summary>
-    private Task<T> SendAsync<T>(HttpMethod method, Func<HttpContent> contentFactory, byte[] capturedRequestBody,
+    private Task<T> SendAsync<T>(HttpMethod method, Func<HttpContent>? contentFactory, byte[]? capturedRequestBody,
         Func<HttpResponseMessage, Task<T>> responseHandler, HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead,
         CancellationToken cancellationToken = default)
     {
@@ -666,7 +666,7 @@ public partial class SLRequest
     /// </summary>
     private byte[] SerializeBody(object data) => JsonSerializer.SerializeToUtf8Bytes(data, EffectiveSerializerOptions);
 
-    private static byte[] GetBodyBytes(string data) => Encoding.UTF8.GetBytes(data ?? string.Empty);
+    private static byte[] GetBodyBytes(string? data) => Encoding.UTF8.GetBytes(data ?? string.Empty);
 
     private static Task<int> IgnoreResponse(HttpResponseMessage response) => Task.FromResult(0);
 
@@ -708,7 +708,8 @@ public partial class SLRequest
         return DeserializeElement<T>(element);
     }
 
-    private T DeserializeElement<T>(JsonElement element) => element.Deserialize<T>(EffectiveSerializerOptions);
+    // A JSON null deserializes to null whatever the type asked for, which is left to the caller as it always was
+    private T DeserializeElement<T>(JsonElement element) => element.Deserialize<T>(EffectiveSerializerOptions)!;
 
     /// <summary>
     ///     Carries the reader-affecting serializer options into the initial JsonDocument parse,

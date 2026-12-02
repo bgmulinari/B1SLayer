@@ -8,12 +8,12 @@ namespace B1SLayer;
 /// </summary>
 public class SLException : Exception
 {
-    internal SLException(string message, SLErrorDetails errorDetails, Exception innerException) : base(message, innerException)
+    internal SLException(string? message, SLErrorDetails? errorDetails, Exception? innerException) : base(message, innerException)
     {
         ErrorDetails = errorDetails;
     }
 
-    internal SLException(string message, SLErrorDetails errorDetails, HttpStatusCode? statusCode, string responseContent, Exception innerException = null)
+    internal SLException(string? message, SLErrorDetails? errorDetails, HttpStatusCode? statusCode, string? responseContent, Exception? innerException = null)
         : base(message, innerException)
     {
         ErrorDetails = errorDetails;
@@ -25,7 +25,7 @@ public class SLException : Exception
     ///     Gets the error details of a Service Layer exception.
     ///     Null when the response body was not a parseable Service Layer error.
     /// </summary>
-    public SLErrorDetails ErrorDetails { get; }
+    public SLErrorDetails? ErrorDetails { get; }
 
     /// <summary>
     ///     Gets the HTTP status code of the response that caused this exception, or null when no response was received.
@@ -35,5 +35,5 @@ public class SLException : Exception
     /// <summary>
     ///     Gets the raw content of the response that caused this exception, or null when no response was received.
     /// </summary>
-    public string ResponseContent { get; }
+    public string? ResponseContent { get; }
 }

@@ -89,10 +89,10 @@ internal static class HttpExtensions
                 || charSet.Equals("us-ascii", StringComparison.OrdinalIgnoreCase)
                 || charSet.Equals("ascii", StringComparison.OrdinalIgnoreCase))
             {
-                return await response.ReadStreamAsync(cancellationToken).ConfigureAwait(false);
+                return await response!.ReadStreamAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            var responseText = await response.ReadStringAsync(cancellationToken).ConfigureAwait(false);
+            var responseText = await response!.ReadStringAsync(cancellationToken).ConfigureAwait(false);
             return new MemoryStream(Encoding.UTF8.GetBytes(responseText));
         }
     }

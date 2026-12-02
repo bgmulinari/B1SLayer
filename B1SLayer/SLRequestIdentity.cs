@@ -10,7 +10,7 @@ namespace B1SLayer;
 /// </summary>
 public sealed class SLRequestIdentity
 {
-    private SLRequestIdentity(ISLAccessTokenSource tokenSource, string companyId, bool isAmbientSession = false)
+    private SLRequestIdentity(ISLAccessTokenSource? tokenSource, string? companyId, bool isAmbientSession = false)
     {
         TokenSource = tokenSource;
         CompanyId = companyId;
@@ -43,12 +43,12 @@ public sealed class SLRequestIdentity
     /// <summary>
     ///     Gets the SLD company ID sent in the X-b1-companyid header, or null for <see cref="Session" />.
     /// </summary>
-    public string CompanyId { get; }
+    public string? CompanyId { get; }
 
     /// <summary>
     ///     Gets the source of the access token, or null for <see cref="Session" />.
     /// </summary>
-    internal ISLAccessTokenSource TokenSource { get; }
+    internal ISLAccessTokenSource? TokenSource { get; }
 
     /// <summary>
     ///     Creates an identity that runs requests with the access tokens of the given source.

@@ -15,7 +15,7 @@ namespace B1SLayer;
 internal sealed class SingleFlight<T> where T : class
 {
     private readonly object _gate = new();
-    private Task<T> _inFlight;
+    private Task<T>? _inFlight;
 
     /// <param name="operation">
     ///     The operation to run when none is in flight.
@@ -28,7 +28,7 @@ internal sealed class SingleFlight<T> where T : class
     ///     operation is in
     ///     flight, so it sees what the previous operation published, provided that operation published it before completing.
     /// </param>
-    public Task<T> RunAsync(Func<Task<T>> operation, CancellationToken cancellationToken, Func<T> getCompleted = null) =>
+    public Task<T> RunAsync(Func<Task<T>> operation, CancellationToken cancellationToken, Func<T?>? getCompleted = null) =>
         GetOrStart(operation, getCompleted).WithCancellation(cancellationToken);
 
     /// <summary>
@@ -40,9 +40,9 @@ internal sealed class SingleFlight<T> where T : class
     /// <param name="getCompleted">
     ///     Gets an outcome that makes running the operation unnecessary, or null when there is none.
     /// </param>
-    public void Start(Func<Task<T>> operation, Func<T> getCompleted = null) => _ = GetOrStart(operation, getCompleted);
+    public void Start(Func<Task<T>> operation, Func<T?>? getCompleted = null) => _ = GetOrStart(operation, getCompleted);
 
-    private Task<T> GetOrStart(Func<Task<T>> operation, Func<T> getCompleted)
+    private Task<T> GetOrStart(Func<Task<T>> operation, Func<T?>? getCompleted)
     {
         lock (_gate)
         {

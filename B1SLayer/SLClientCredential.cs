@@ -80,7 +80,7 @@ public abstract class SLClientCredential
             throw new ArgumentException("The private key can not be empty.", nameof(base64Pkcs8PrivateKey));
         }
 
-        byte[] privateKey = null;
+        byte[]? privateKey = null;
         var rsa = RSA.Create();
 
         try
