@@ -185,5 +185,5 @@ Version 3 is in preview, and these install the latest stable version unless told
 
 ### Supported frameworks
 
-B1SLayer 3 is built for .NET 10 and .NET 11. Any other framework that implements .NET Standard 2.0 gets a build of
-its own, which includes .NET Framework 4.6.2 and later, and .NET 8 and .NET 9.
+B1SLayer 3 is built for .NET 10 and .NET 11. Every other framework that implements .NET Standard 2.0 uses the
+build for it, which includes .NET Framework 4.6.2 and later, and .NET 8 and .NET 9.

@@ -197,7 +197,7 @@ public partial class SLConnection
     private static void OmitBrowserCredentials(HttpRequestMessage requestMessage)
     {
 #if NETSTANDARD2_0
-        // Blazor WebAssembly on .NET 6 and 7 runs this target, where the options are reached through the store's older name
+        // Blazor WebAssembly on .NET 6 to 9 runs this target, where the options are reached through the store's older name
         var options = requestMessage.Properties;
 #else
         IDictionary<string, object?> options = requestMessage.Options;

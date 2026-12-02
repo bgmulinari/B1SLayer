@@ -197,7 +197,7 @@ internal static class SLHttpHandlers
 #if NETSTANDARD2_0
     /// <summary>
     ///     Gets a setting of a SocketsHttpHandler, or null for any other handler. This target can't reference
-    ///     that type, but an application on .NET 6 or 7 runs this target and can still provide one.
+    ///     that type, but an application on .NET 6 to 9 runs this target and can still provide one.
     /// </summary>
     private static PropertyInfo? GetSocketsHandlerSetting(HttpMessageHandler handler, string name) =>
         handler.GetType().FullName == "System.Net.Http.SocketsHttpHandler" ? handler.GetType().GetProperty(name) : null;
