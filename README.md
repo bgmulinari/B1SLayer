@@ -173,6 +173,17 @@ of a typical landscape, pin them through `AccessTokenServerCertificateValidation
 
 ## Get it on NuGet
 
+`dotnet add package B1SLayer`
+
 `PM> Install-Package B1SLayer`
 
-`dotnet add package B1SLayer`
+Version 3 is in preview, and these install the latest stable version unless told otherwise:
+
+`dotnet add package B1SLayer --prerelease`
+
+`PM> Install-Package B1SLayer -IncludePrerelease`
+
+### Supported frameworks
+
+B1SLayer 3 is built for .NET 10 and .NET 11. Any other framework that implements .NET Standard 2.0 gets a build of
+its own, which includes .NET Framework 4.6.2 and later, and .NET 8 and .NET 9.
