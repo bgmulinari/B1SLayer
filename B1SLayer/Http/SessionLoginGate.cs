@@ -11,7 +11,8 @@ namespace B1SLayer;
 /// <remarks>
 ///     A session is identified by its cache key alone, so connections given cache instances of their own for the same
 ///     store take turns as well. A gate exists only while it is held or waited for, which keeps a process that creates
-///     many connections, or connections with a key of their own, from accumulating them.
+///     many connections, or connections with a key of their own, from accumulating them. That is also why a failed login
+///     is only known to those that were waiting while it failed, and never to a caller that comes later.
 /// </remarks>
 internal sealed class SessionLoginGate
 {
@@ -23,8 +24,8 @@ internal sealed class SessionLoginGate
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private readonly string _sessionCacheKey;
 
-    // Guarded by the lock on Gates
-    private int _leases;
+    // The turn that is held and those waited for. Guarded by the lock on Gates
+    private readonly List<Turn> _turns = [];
 
     private SessionLoginGate(string sessionCacheKey)
     {
@@ -40,17 +41,21 @@ internal sealed class SessionLoginGate
     /// <param name="cancellationToken">
     ///     A token to stop waiting.
     /// </param>
+    /// <param name="acceptsFailure">
+    ///     Whether the caller takes the failure of a login it waited for as its own, given the connection that login was
+    ///     made by and how it failed. Null for a caller that always acts on its turn.
+    /// </param>
     /// <returns>
     ///     The turn, which ends when disposed.
     /// </returns>
-    public static async Task<Turn> EnterAsync(string sessionCacheKey, CancellationToken cancellationToken)
+    public static async Task<Turn> EnterAsync(string sessionCacheKey, CancellationToken cancellationToken, Func<SLConnection, SharedLoginFailure, bool>? acceptsFailure = null)
     {
         if (sessionCacheKey == null)
         {
             throw new ArgumentNullException(nameof(sessionCacheKey));
         }
 
-        var gate = Lease(sessionCacheKey);
+        var (gate, turn) = Lease(sessionCacheKey, acceptsFailure);
 
         try
         {
@@ -58,11 +63,11 @@ internal sealed class SessionLoginGate
         }
         catch
         {
-            gate.Return();
+            gate.Return(turn);
             throw;
         }
 
-        return new Turn(gate);
+        return turn;
     }
 
     /// <summary>
@@ -93,7 +98,7 @@ internal sealed class SessionLoginGate
         }
     }
 
-    private static SessionLoginGate Lease(string sessionCacheKey)
+    private static (SessionLoginGate Gate, Turn Turn) Lease(string sessionCacheKey, Func<SLConnection, SharedLoginFailure, bool>? acceptsFailure)
     {
         lock (Gates)
         {
@@ -103,16 +108,19 @@ internal sealed class SessionLoginGate
                 Gates.Add(sessionCacheKey, gate);
             }
 
-            gate._leases++;
-            return gate;
+            var turn = new Turn(gate, acceptsFailure);
+            gate._turns.Add(turn);
+            return (gate, turn);
         }
     }
 
-    private void Return()
+    private void Return(Turn turn)
     {
         lock (Gates)
         {
-            if (--_leases > 0)
+            _turns.Remove(turn);
+
+            if (_turns.Count > 0)
             {
                 return;
             }
@@ -129,11 +137,13 @@ internal sealed class SessionLoginGate
     /// </summary>
     internal sealed class Turn : IDisposable
     {
+        private readonly Func<SLConnection, SharedLoginFailure, bool>? _acceptsFailure;
         private SessionLoginGate? _gate;
 
-        internal Turn(SessionLoginGate gate)
+        internal Turn(SessionLoginGate gate, Func<SLConnection, SharedLoginFailure, bool>? acceptsFailure)
         {
             _gate = gate;
+            _acceptsFailure = acceptsFailure;
             SessionCacheKey = gate._sessionCacheKey;
         }
 
@@ -142,6 +152,34 @@ internal sealed class SessionLoginGate
         internal Turn? Outer { get; private set; }
 
         internal bool IsHeld => Volatile.Read(ref _gate) != null;
+
+        /// <summary>
+        ///     Gets the failure of the login this turn was waited for, or null when there was none to take over.
+        /// </summary>
+        public SharedLoginFailure? Failure { get; private set; }
+
+        /// <summary>
+        ///     Hands the failure of the login made in this turn to those waiting right now that accept it. Each gets the
+        ///     first one it accepts, so a login of a connection it has nothing to do with doesn't replace it.
+        /// </summary>
+        public void ShareFailure(SLConnection connection, SharedLoginFailure failure)
+        {
+            if (Volatile.Read(ref _gate) is not { } gate)
+            {
+                return;
+            }
+
+            lock (Gates)
+            {
+                foreach (var turn in gate._turns)
+                {
+                    if (!ReferenceEquals(turn, this) && turn.Failure == null && turn._acceptsFailure?.Invoke(connection, failure) == true)
+                    {
+                        turn.Failure = failure;
+                    }
+                }
+            }
+        }
 
         /// <summary>
         ///     Makes the turn known to everything the calling method goes on to call, see
@@ -163,7 +201,7 @@ internal sealed class SessionLoginGate
             }
 
             gate._semaphore.Release();
-            gate.Return();
+            gate.Return(this);
         }
     }
 }

@@ -49,10 +49,20 @@ public class SLCallContext
     public Exception? Exception { get; internal set; }
 
     /// <summary>
-    ///     Gets the 1-based number of this attempt within the connection's retry policy.
-    ///     Always 1 for calls that are not retried (Login, Logout and Ping).
+    ///     Gets the 1-based number of this attempt within the connection's retry policy. For an automatic login, that of
+    ///     the attempt it was needed by: a request answered with a 401 at its first attempt logs in as part of it, and is
+    ///     then sent again as the second one. Always 1 for calls that are not retried
+    ///     (<see cref="SLConnection.LoginAsync" />, Logout and Ping).
     /// </summary>
     public int AttemptNumber { get; internal set; }
+
+    /// <summary>
+    ///     Gets whether this call logs in to the Service Layer for a session, on its own or as part of a request.
+    /// </summary>
+    /// <remarks>
+    ///     Only the connection that sends a login gets its events. The callers waiting for it that fail with it get none.
+    /// </remarks>
+    public bool IsLogin { get; internal set; }
 
     /// <summary>
     ///     Gets the identity this call runs with, or null for a call that doesn't authenticate (Login and Ping).
@@ -84,6 +94,11 @@ public class SLCallContext
     ///     or a status code explicitly allowed through <see cref="SLRequest.AllowHttpStatus" />.
     /// </summary>
     public bool Succeeded { get; internal set; }
+
+    /// <summary>
+    ///     Whether the request was handed to the HTTP client, and may have reached the Service Layer.
+    /// </summary>
+    internal bool IsSent { get; set; }
 
     /// <summary>
     ///     The captured request body bytes backing <see cref="RequestBody" />.

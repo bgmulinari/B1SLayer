@@ -53,6 +53,11 @@ public partial class SLRequest
     internal TimeSpan? RequestTimeout { get; set; }
 
     /// <summary>
+    ///     Whether this request may be sent again after an error other than a 401, or null for the default of its method.
+    /// </summary>
+    internal bool? Retry { get; set; }
+
+    /// <summary>
     ///     The unsuccessful HTTP status codes that should not result in a throw.
     /// </summary>
     internal HashSet<int> AllowedStatusCodes { get; } = [];
@@ -304,4 +309,28 @@ public partial class SLRequest
     ///     An <see cref="int" /> representing the timeout in seconds to be configured.
     /// </param>
     public SLRequest WithTimeout(int timeout) => WithTimeout(TimeSpan.FromSeconds(timeout));
+
+    /// <summary>
+    ///     Sets whether this request is sent again after an error like a 502, instead of only doing so for a GET or HEAD.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Meant for a POST that only reads, such as QueryService_PostQuery, or for any other request that does no harm
+    ///         when performed twice: after some errors, there is no telling whether the Service Layer completed the request.
+    ///     </para>
+    ///     <para>
+    ///         It applies to the status codes in <see cref="SLConnection.HttpStatusCodesToRetry" /> other than 401, up to
+    ///         <see cref="SLConnection.NumberOfAttempts" />, and takes precedence over
+    ///         <see cref="SLConnection.RetryWrites" />. What happens after a 401 and the retries of an automatic login
+    ///         don't depend on it.
+    ///     </para>
+    /// </remarks>
+    /// <param name="enabled">
+    ///     Whether the request may be sent again.
+    /// </param>
+    public SLRequest WithRetry(bool enabled = true)
+    {
+        Retry = enabled;
+        return this;
+    }
 }

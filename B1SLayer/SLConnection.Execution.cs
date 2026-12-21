@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -62,7 +63,7 @@ public partial class SLConnection
     ///     built by the provided factory, handing the successful response to the provided handler.
     ///     If the request is unsuccessfull with any return code present in <see cref="HttpStatusCodesToRetry" />,
     ///     it will be retried for <see cref="NumberOfAttempts" /> number of times, waiting <see cref="RetryDelay" /> between
-    ///     attempts.
+    ///     attempts. The last failure is then thrown, along with the earlier ones.
     /// </summary>
     /// <remarks>
     ///     The identity is resolved once, so a retry can't run the request as another account. The factory runs once
@@ -73,9 +74,35 @@ public partial class SLConnection
     ///     A request relying on the browser's session surfaces the 401, as only the application holding that session can renew
     ///     it.
     /// </remarks>
+    /// <param name="requestFactory">
+    ///     Builds the request message of an attempt.
+    /// </param>
+    /// <param name="responseHandler">
+    ///     Turns the successful response into the result.
+    /// </param>
+    /// <param name="mayRepeat">
+    ///     Whether the request may be performed twice, which is what retrying it after anything but a 401 risks, given the
+    ///     HTTP method it was sent with. A BeforeCall handler can have changed that.
+    /// </param>
+    /// <param name="isAllowedStatus">
+    ///     Whether an unsuccessful status code counts as a successful response.
+    /// </param>
+    /// <param name="completionOption">
+    ///     When the response counts as received.
+    /// </param>
+    /// <param name="requestTimeout">
+    ///     The timeout of an attempt, or null for the default one.
+    /// </param>
+    /// <param name="capturedRequestBody">
+    ///     The request body to show to the call event handlers.
+    /// </param>
+    /// <param name="cancellationToken">
+    ///     A token to cancel the asynchronous operation.
+    /// </param>
     internal async Task<T> ExecuteRequestAsync<T>(
         Func<SLRequestCredential, CancellationToken, Task<HttpRequestMessage>> requestFactory,
         Func<HttpResponseMessage, Task<T>> responseHandler,
+        Func<HttpMethod, bool> mayRepeat,
         Func<HttpStatusCode, bool>? isAllowedStatus = null,
         HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead,
         TimeSpan? requestTimeout = null,
@@ -84,10 +111,13 @@ public partial class SLConnection
     {
         var loginReattempted = false;
         var tokenRefreshAttempted = false;
+        var requestMayHaveBeenSent = false;
         string? rejectedAccessToken = null;
-        List<Exception>? exceptions = null;
+        string? rejectedSessionValue = null;
+        var failures = new List<Exception>();
+        var numberOfAttempts = NumberOfAttempts;
 
-        if (NumberOfAttempts < 1)
+        if (numberOfAttempts < 1)
         {
             throw new ArgumentException("The number of attempts can not be lower than 1.");
         }
@@ -104,7 +134,10 @@ public partial class SLConnection
             throw;
         }
 
-        for (var i = 0; i < NumberOfAttempts || loginReattempted; i++)
+        // Whether the loop goes on after the attempt that just failed. Only then is there anything to wait for
+        bool HasNextAttempt(int i) => i + 1 < numberOfAttempts || loginReattempted;
+
+        for (var i = 0; i < numberOfAttempts || loginReattempted; i++)
         {
             loginReattempted = false;
             SLRequestCredential credential;
@@ -121,14 +154,21 @@ public partial class SLConnection
 
                 try
                 {
-                    sessionCookies = await GetSessionCookiesAsync(cancellationToken).ConfigureAwait(false);
+                    sessionCookies = await GetSessionCookiesAsync(rejectedSessionValue, i + 1, cancellationToken).ConfigureAwait(false);
+                    rejectedSessionValue = null;
                 }
-                catch (SLException ex) when (IsTransientLoginFailure(ex))
+                catch (SLException ex) when (ex.IsLoginFailure)
                 {
+                    ex.RequestMayHaveBeenSent = requestMayHaveBeenSent;
+                    failures.Add(ex);
+
                     // A transient infrastructure failure on the automatic login (e.g. a 502 from a load
-                    // balancer) participates in the retry policy; authentication failures propagate immediately
-                    exceptions ??= [];
-                    exceptions.Add(ex);
+                    // balancer) participates in the retry policy; authentication failures end the request
+                    if (!IsTransientLoginFailure(ex) || !HasNextAttempt(i))
+                    {
+                        break;
+                    }
+
                     await Task.Delay(RetryDelay, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
@@ -163,30 +203,48 @@ public partial class SLConnection
 
             using var requestMessage = await requestFactory(credential, cancellationToken).ConfigureAwait(false);
 
-            SLCallContext callContext;
+            var callContext = new SLCallContext
+            {
+                RequestMessage = requestMessage,
+                RequestBodyBytes = capturedRequestBody,
+                AttemptNumber = i + 1,
+                Identity = credential.Identity
+            };
 
             try
             {
-                callContext = await SendCoreAsync(requestMessage, credential, isAllowedStatus, completionOption, requestTimeout, capturedRequestBody, i + 1, cancellationToken).ConfigureAwait(false);
+                await SendCoreAsync(callContext, credential, isAllowedStatus, completionOption, requestTimeout, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 throw;
             }
+            catch (Exception ex) when (!ReferenceEquals(ex, callContext.Exception))
+            {
+                // Thrown by a call event handler, so it says nothing about the request, whatever its type. The request may
+                // well have succeeded, and must not be sent again because something the handler did was refused
+                throw;
+            }
             catch (Exception ex) when (ex is SLTimeoutException or HttpRequestException)
             {
                 // No response was received, so a retry can't help
-                exceptions ??= [];
-                exceptions.Add(ex);
+                requestMayHaveBeenSent |= callContext.IsSent;
+                failures.Add(ex);
                 break;
             }
             catch (SLException ex)
             {
-                exceptions ??= [];
-                exceptions.Add(ex);
+                requestMayHaveBeenSent |= callContext.IsSent;
+                failures.Add(ex);
 
                 // Whether the request should be retried
                 if (ex.StatusCode is not { } statusCode || !HttpStatusCodesToRetry.Contains(statusCode))
+                {
+                    break;
+                }
+
+                // Only a 401 tells that the request wasn't processed. After anything else it may have been
+                if (statusCode != HttpStatusCode.Unauthorized && !mayRepeat(requestMessage.Method))
                 {
                     break;
                 }
@@ -214,26 +272,40 @@ public partial class SLConnection
                 // Forces a new login request in case the response is 401 Unauthorized
                 else if (statusCode == HttpStatusCode.Unauthorized)
                 {
-                    if (i >= NumberOfAttempts)
+                    if (i >= numberOfAttempts)
                     {
                         break;
                     }
 
+                    rejectedSessionValue = GetSerializedSessionValue(credential.SessionCookies);
+
                     try
                     {
                         await ExecuteLoginAsync(skipIfSessionRefreshed: true,
-                                staleSessionValue: GetSerializedSessionValue(credential.SessionCookies),
+                                staleSessionValue: rejectedSessionValue,
+                                attemptNumber: i + 1,
                                 cancellationToken: cancellationToken)
                             .ConfigureAwait(false);
                         loginReattempted = true;
+                        rejectedSessionValue = null;
                     }
-                    catch (SLException loginException) when (IsTransientLoginFailure(loginException))
+                    catch (SLException loginException) when (loginException.IsLoginFailure)
                     {
-                        // A transient failure of the forced re-login participates in the retry policy
-                        // like the request itself: the next attempt triggers the login again, and the
-                        // collected exception context is preserved instead of being discarded
-                        exceptions.Add(loginException);
+                        // A transient failure of the forced re-login participates in the retry policy like the request
+                        // itself: the next attempt logs in again, as the rejected session is still the cached one
+                        loginException.RequestMayHaveBeenSent = requestMayHaveBeenSent;
+                        failures.Add(loginException);
+
+                        if (!IsTransientLoginFailure(loginException))
+                        {
+                            break;
+                        }
                     }
+                }
+
+                if (!HasNextAttempt(i))
+                {
+                    break;
                 }
 
                 await Task.Delay(RetryDelay, cancellationToken).ConfigureAwait(false);
@@ -256,14 +328,19 @@ public partial class SLConnection
             }
         }
 
-        var uniqueExceptions = exceptions!.Distinct(new ExceptionEqualityComparer());
+        // The last failure is what ended the request, so that is what the caller gets
+        var lastFailure = failures[failures.Count - 1];
 
-        if (uniqueExceptions.Count() == 1)
+        // An authentication failure can be an exception its token source keeps and throws again, so it is left as it is
+        if (lastFailure is SLException lastException and not SLAuthenticationException)
         {
-            throw uniqueExceptions.First();
+            failures.RemoveAt(failures.Count - 1);
+            lastException.PreviousFailures = failures.AsReadOnly();
+            lastException.RequestMayHaveBeenSent = requestMayHaveBeenSent;
         }
 
-        throw new AggregateException("Could not process request", uniqueExceptions);
+        ExceptionDispatchInfo.Capture(lastFailure).Throw();
+        throw lastFailure;
     }
 
     /// <summary>
@@ -288,7 +365,8 @@ public partial class SLConnection
         SLRequestCredential credential,
         byte[]? capturedRequestBody,
         int attemptNumber,
-        Exception exception)
+        Exception exception,
+        bool isLogin = false)
     {
         if (_onErrorHandlers.Count == 0)
         {
@@ -316,6 +394,7 @@ public partial class SLConnection
                         RequestMessage = requestMessage,
                         RequestBodyBytes = capturedRequestBody,
                         AttemptNumber = attemptNumber,
+                        IsLogin = isLogin,
                         Identity = credential.Identity,
                         Exception = exception,
                         StartedUtc = now,
@@ -326,7 +405,13 @@ public partial class SLConnection
     }
 
     /// <summary>
-    ///     Sends the given request message, invoking the registered call event handlers and enforcing the request timeout.
+    ///     Reports a login that failed before being sent to the OnError handlers.
+    /// </summary>
+    private Task RaiseOnLoginErrorBeforeSendAsync(int attemptNumber, Exception exception) =>
+        RaiseOnErrorBeforeSendAsync((_, _) => Task.FromResult(CreateResourceRequestMessage(HttpMethod.Post, "Login")), SLRequestCredential.None, null, attemptNumber, exception, isLogin: true);
+
+    /// <summary>
+    ///     Sends the request message of the given call, invoking the registered call event handlers and enforcing the request timeout.
     /// </summary>
     /// <remarks>
     ///     A response with an unsuccessful status code (unless explicitly allowed) results in a
@@ -334,23 +419,15 @@ public partial class SLConnection
     ///     Timeouts throw <see cref="SLTimeoutException" />, caller cancellations throw
     ///     <see cref="OperationCanceledException" /> and transport failures surface as <see cref="HttpRequestException" />.
     /// </remarks>
-    private async Task<SLCallContext> SendCoreAsync(
-        HttpRequestMessage requestMessage,
+    private async Task SendCoreAsync(
+        SLCallContext callContext,
         SLRequestCredential credential,
         Func<HttpStatusCode, bool>? isAllowedStatus,
         HttpCompletionOption completionOption,
         TimeSpan? requestTimeout,
-        byte[]? capturedRequestBody,
-        int attemptNumber,
         CancellationToken cancellationToken)
     {
-        var callContext = new SLCallContext
-        {
-            RequestMessage = requestMessage,
-            RequestBodyBytes = capturedRequestBody,
-            AttemptNumber = attemptNumber,
-            Identity = credential.Identity
-        };
+        var requestMessage = callContext.RequestMessage!;
 
         // BeforeCall handler exceptions deliberately propagate to the caller
         await RaiseEventsAsync(_beforeCallHandlers, callContext).ConfigureAwait(false);
@@ -377,7 +454,7 @@ public partial class SLConnection
 
             if (callContext.Succeeded)
             {
-                return callContext;
+                return;
             }
 
             // The body read is bounded by the same linked timeout token as the send, as on the
@@ -462,6 +539,7 @@ public partial class SLConnection
                     // The only place requests leave this library: every send path goes through here, on every hop.
                     // Inside the try, as preparing can fail after the token is on the message, which the handlers then get to see
                     var httpClient = PrepareForSend(currentRequest, credential);
+                    callContext.IsSent = true;
                     response = await httpClient.SendAsync(currentRequest, completionOption, sendToken).ConfigureAwait(false);
                 }
                 finally
@@ -692,7 +770,8 @@ public partial class SLConnection
         // The ping endpoints live at the server root, outside the versioned Service Layer path
         using var requestMessage = new HttpRequestMessage(HttpMethod.Get, new Uri(ServiceLayerRoot, "/" + path));
 
-        var callContext = await SendCoreAsync(requestMessage, SLRequestCredential.None, _ => true, HttpCompletionOption.ResponseContentRead, null, null, 1, cancellationToken).ConfigureAwait(false);
+        var callContext = new SLCallContext { RequestMessage = requestMessage, AttemptNumber = 1 };
+        await SendCoreAsync(callContext, SLRequestCredential.None, _ => true, HttpCompletionOption.ResponseContentRead, null, cancellationToken).ConfigureAwait(false);
         using var response = callContext.ResponseMessage!;
         var responseContent = await response.ReadStringAsync(cancellationToken).ConfigureAwait(false);
 
@@ -811,40 +890,5 @@ public partial class SLConnection
         {
             await handler(callContext).ConfigureAwait(false);
         }
-    }
-
-
-    /// <summary>
-    ///     Used to aggregate exceptions that occur on request retries.
-    /// </summary>
-    /// <remarks>
-    ///     In most cases, the same exception will occur multiple times,
-    ///     but we don't want to return multiple copies of it. This class is used
-    ///     to find exceptions that are duplicates by type and message so we can
-    ///     only return one of them.
-    /// </remarks>
-    private class ExceptionEqualityComparer : IEqualityComparer<Exception>
-    {
-        public bool Equals(Exception? e1, Exception? e2)
-        {
-            if (e2 == null && e1 == null)
-            {
-                return true;
-            }
-
-            if (e1 == null || e2 == null)
-            {
-                return false;
-            }
-
-            if (e1.GetType().Name.Equals(e2.GetType().Name) && e1.Message.Equals(e2.Message))
-            {
-                return true;
-            }
-
-            return false;
-        }
-
-        public int GetHashCode(Exception e) => (e.GetType().Name + e.Message).GetHashCode();
     }
 }

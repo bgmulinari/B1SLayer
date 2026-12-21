@@ -60,9 +60,13 @@ public partial class SLConnection
             throw new ArgumentException("No requests to be sent.", nameof(requests));
         }
 
+        // Determined along with the content of each attempt, as the requests can still be changed until then
+        var isQuery = false;
+
         return await ExecuteRequestAsync(
                 async (credential, innerCancellationToken) =>
                 {
+                    isQuery = slBatchRequests.All(x => IsQueryMethod(x.HttpMethod));
                     var batchContents = await BuildBatchContentsAsync(slBatchRequests, singleChangeSet, credential, innerCancellationToken).ConfigureAwait(false);
                     return CreateResourceRequestMessage(HttpMethod.Post,
                         "$batch",
@@ -78,6 +82,7 @@ public partial class SLConnection
 
                     return await MultipartHelper.ReadMultipartResponseAsync(batchResponse).ConfigureAwait(false);
                 },
+                _ => RetryWrites || isQuery,
                 requestTimeout: BatchRequestTimeout,
                 cancellationToken: cancellationToken)
             .ConfigureAwait(false);
@@ -203,5 +208,5 @@ public partial class SLConnection
     /// <summary>
     ///     Determines whether the given HTTP method is a query (non-mutation) method.
     /// </summary>
-    private static bool IsQueryMethod(HttpMethod method) => method == HttpMethod.Get || method == HttpMethod.Head;
+    internal static bool IsQueryMethod(HttpMethod method) => method == HttpMethod.Get || method == HttpMethod.Head;
 }

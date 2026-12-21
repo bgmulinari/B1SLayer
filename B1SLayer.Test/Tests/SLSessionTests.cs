@@ -39,7 +39,7 @@ public class SLSessionTests : TestBase
     [Theory]
     [InlineData("v1")]
     [InlineData("v2")]
-    public async Task ForcedRelogin_TransientFailure_IsRetriedAndAggregated(string version)
+    public async Task ForcedRelogin_TransientFailure_IsRetriedAndKeptInTheHistory(string version)
     {
         var httpTest = new MockHttp();
         httpTest.ForCallsTo("*/b1s/v*/Login")
@@ -53,11 +53,16 @@ public class SLSessionTests : TestBase
         slConnection.NumberOfAttempts = 2;
 
         // The transient 502 from the forced re-login must participate in the retry policy and end up
-        // aggregated with the 401s instead of escaping raw and discarding the collected context
-        var exception = await Assert.ThrowsAsync<AggregateException>(() => slConnection.Request("Orders").GetStringAsync());
+        // among the earlier failures instead of escaping raw and discarding the collected context
+        var exception = await Assert.ThrowsAsync<SLException>(() => slConnection.Request("Orders").GetStringAsync());
 
-        Assert.Contains(exception.InnerExceptions, x => x is SLException { StatusCode: HttpStatusCode.Unauthorized });
-        Assert.Contains(exception.InnerExceptions, x => x is SLException { StatusCode: HttpStatusCode.BadGateway });
+        Assert.Equal(HttpStatusCode.Unauthorized, exception.StatusCode);
+        Assert.False(exception.IsLoginFailure);
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.BadGateway, HttpStatusCode.Unauthorized],
+            exception.PreviousFailures.Cast<SLException>().Select(x => x.StatusCode.Value));
+
+        // The session the Service Layer rejected isn't sent again, although it is still in the cache after the failed login
+        httpTest.ShouldHaveCalled("*/b1s/v*/Orders").WithHeader("Cookie", "B1SESSION=session1").Times(1);
     }
 
     [Theory]

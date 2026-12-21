@@ -654,6 +654,7 @@ public partial class SLRequest
         return _slConnection.ExecuteRequestAsync(
             (credential, _) => Task.FromResult(BuildRequestMessage(method, contentFactory?.Invoke(), credential.SessionCookies)),
             responseHandler,
+            sentMethod => Retry ?? (_slConnection.RetryWrites || SLConnection.IsQueryMethod(sentMethod)),
             IsAllowedStatus,
             completionOption,
             RequestTimeout,

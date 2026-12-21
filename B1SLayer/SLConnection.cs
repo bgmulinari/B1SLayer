@@ -117,9 +117,14 @@ public partial class SLConnection
                                 {
                                     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
                                 };
+        RetryWrites = options.RetryWrites;
         DefaultRequestTimeout = options.DefaultRequestTimeout;
+        LoginTimeout = options.LoginTimeout;
         DistributedCache = options.DistributedCache ?? B1SLayerSettings.DistributedCache;
         SessionLock = options.SessionLock ?? B1SLayerSettings.SessionLock;
+        _providedTransport = (object?)options.HttpClient ?? options.HttpMessageHandler;
+        _validateServerCertificate = options.ValidateServerCertificate;
+        _serverCertificateValidationCallback = options.ServerCertificateValidationCallback;
         _getServiceLayerConnectionContext = options.GetServiceLayerConnectionContext;
         _ssoSessionTimeout = options.SsoSessionTimeout;
         CompanyId = options.CompanyId;
@@ -180,6 +185,7 @@ public partial class SLConnection
     /// <param name="numberOfAttempts">
     ///     The number of attempts for each request in case of an HTTP response code of 401, 500, 502, 503 or 504.
     ///     If the response code is 401 (Unauthorized), a login request will be performed before the new attempt.
+    ///     A request that isn't a query is only sent again in that case, see <see cref="RetryWrites" />.
     /// </param>
     public SLConnection(Uri serviceLayerRoot, string companyDB, string userName, string password, int? language = null,
         int numberOfAttempts = 3)
@@ -219,6 +225,7 @@ public partial class SLConnection
     /// <param name="numberOfAttempts">
     ///     The number of attempts for each request in case of an HTTP response code of 401, 500, 502, 503 or 504.
     ///     If the response code is 401 (Unauthorized), a login request will be performed before the new attempt.
+    ///     A request that isn't a query is only sent again in that case, see <see cref="RetryWrites" />.
     /// </param>
     public SLConnection(string serviceLayerRoot, string companyDB, string userName, string password,
         int? language = null, int numberOfAttempts = 3)
@@ -300,6 +307,7 @@ public partial class SLConnection
     /// <param name="numberOfAttempts">
     ///     The number of attempts for each request in case of an HTTP response code of 401, 500, 502, 503 or 504.
     ///     If the response code is 401 (Unauthorized), a login request will be performed before the new attempt.
+    ///     A request that isn't a query is only sent again in that case, see <see cref="RetryWrites" />.
     /// </param>
     public SLConnection(Uri serviceLayerRoot, Func<string, string> getServiceLayerConnectionContext,
         int sessionTimeout = 30, int numberOfAttempts = 3)
@@ -331,6 +339,7 @@ public partial class SLConnection
     /// <param name="numberOfAttempts">
     ///     The number of attempts for each request in case of an HTTP response code of 401, 500, 502, 503 or 504.
     ///     If the response code is 401 (Unauthorized), a login request will be performed before the new attempt.
+    ///     A request that isn't a query is only sent again in that case, see <see cref="RetryWrites" />.
     /// </param>
     public SLConnection(string serviceLayerRoot, Func<string, string> getServiceLayerConnectionContext,
         int sessionTimeout = 30, int numberOfAttempts = 3)
@@ -394,6 +403,9 @@ public partial class SLConnection
     ///     Gets or sets the number of attempts for each unsuccessful request in case of an HTTP status code contained in
     ///     <see cref="HttpStatusCodesToRetry" />.
     /// </summary>
+    /// <remarks>
+    ///     A request that isn't a query is only sent again after a 401, see <see cref="RetryWrites" />.
+    /// </remarks>
     public int NumberOfAttempts { get; set; }
 
     /// <summary>
@@ -412,6 +424,23 @@ public partial class SLConnection
             field = value;
         }
     } = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
+    ///     Gets or sets whether requests other than GET and HEAD are sent again after any status code in
+    ///     <see cref="HttpStatusCodesToRetry" />, as queries are. The default value is false.
+    ///     Can be overridden per request with <see cref="SLRequest.WithRetry(bool)" />.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         An error doesn't always mean that nothing was done. When a gateway answers with a 502 or a 504, for example,
+    ///         the Service Layer may still complete the request, and sending it again could then add a document twice.
+    ///     </para>
+    ///     <para>
+    ///         This makes no difference to a 401, as the Service Layer refused the request before processing it.
+    ///         A batch counts as a query when all of its requests are.
+    ///     </para>
+    /// </remarks>
+    public bool RetryWrites { get; set; }
 
     /// <summary>
     ///     Gets or sets the <see cref="System.Text.Json.JsonSerializerOptions" /> used to serialize and deserialize request
@@ -442,6 +471,28 @@ public partial class SLConnection
             field = value;
         }
     } = TimeSpan.FromSeconds(100);
+
+    /// <summary>
+    ///     Gets or sets the timeout for logging in, which also limits, separately, the wait for a login already in
+    ///     progress. When null, as it is by default, <see cref="DefaultRequestTimeout" /> applies.
+    /// </summary>
+    /// <remarks>
+    ///     It doesn't depend on the timeout of the request that needs the session. The first login after a while can take
+    ///     the Service Layer many times longer than the ones that follow, so allow for that in a shorter timeout.
+    /// </remarks>
+    public TimeSpan? LoginTimeout
+    {
+        get;
+        set
+        {
+            if (value is { } timeout && timeout != Timeout.InfiniteTimeSpan && (timeout <= TimeSpan.Zero || timeout > TimeSpan.FromMilliseconds(int.MaxValue)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            field = value;
+        }
+    }
 
     /// <summary>
     ///     Gets or sets the timespan to wait before a batch request times out. The default value is 5 minutes (300 seconds).
@@ -511,7 +562,8 @@ public partial class SLConnection
     ///     Gets a list of <see cref="HttpStatusCode" /> to be checked before retrying an unsuccessful request.
     /// </summary>
     /// <remarks>
-    ///     The number of attempts is defined by <see cref="NumberOfAttempts" />.
+    ///     The number of attempts is defined by <see cref="NumberOfAttempts" />. Except for a 401, these only apply to
+    ///     queries and to the automatic login, see <see cref="RetryWrites" />.
     /// </remarks>
     public IList<HttpStatusCode> HttpStatusCodesToRetry { get; } =
     [

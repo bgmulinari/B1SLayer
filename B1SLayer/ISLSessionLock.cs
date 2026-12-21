@@ -22,8 +22,8 @@ namespace B1SLayer;
 ///         The lock only avoids redundant logins and is never required for a request to succeed, so an implementation
 ///         should wait for a limited time and return null when it can't acquire the lock, which lets the login proceed
 ///         without it. A connection also proceeds without the lock when waiting for its turn in the process and then for
-///         the lock takes longer than its <see cref="SLConnectionOptions.DefaultRequestTimeout" />, in which case a lock
-///         acquired later is released right away.
+///         the lock takes longer than its <see cref="SLConnectionOptions.LoginTimeout" />, in which case a lock acquired
+///         later is released right away.
 ///     </para>
 ///     <para>
 ///         An exception thrown while acquiring the lock fails the login and the request that needed it, and is reported

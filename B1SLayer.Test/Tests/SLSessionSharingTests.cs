@@ -200,7 +200,7 @@ public class SLSessionSharingTests
     [Theory]
     [InlineData("v1")]
     [InlineData("v2")]
-    public async Task LoginInProgress_WaitedForLongerThanTheRequestTimeout_LogsInWithoutItsTurn(string version)
+    public async Task LoginInProgress_WaitedForLongerThanALoginMayTake_TimesOutWithoutLoggingIn(string version)
     {
         var hangingHttpTest = new MockHttp();
         hangingHttpTest.ForCallsTo("*/b1s/v*/Login").WithDelay(TimeSpan.FromSeconds(30)).RespondWithJson(LoginResponse, cookies: new { B1SESSION = "hanging" });
@@ -213,18 +213,19 @@ public class SLSessionSharingTests
         var connection = CreateConnection(version, userName, httpTest, x =>
         {
             x.SessionLock = sessionLock;
-            x.DefaultRequestTimeout = TimeSpan.FromMilliseconds(100);
+            x.LoginTimeout = TimeSpan.FromMilliseconds(100);
         });
 
         using var cts = new CancellationTokenSource();
         var hangingRequest = hangingConnection.Request("Orders").GetStringAsync(cts.Token);
         await WaitUntilAsync(() => hangingHttpTest.CallLog.Count == 1);
 
-        await connection.Request("Orders").GetStringAsync();
+        var exception = await Assert.ThrowsAsync<SLTimeoutException>(() => connection.Request("Orders").GetStringAsync());
 
-        // Taking turns never fails a request: once the wait is over, the connection logs in as if it were alone
-        httpTest.ShouldHaveCalled("*/b1s/v*/Login").Times(1);
-        httpTest.ShouldHaveCalled("*/b1s/v*/Orders").WithHeader("Cookie", "B1SESSION=session").Times(1);
+        // Every caller that has waited long enough logging in anyway would be a burst of logins on a server that isn't answering
+        Assert.True(exception.IsLoginFailure);
+        Assert.False(exception.RequestMayHaveBeenSent);
+        Assert.Empty(httpTest.CallLog);
         Assert.Empty(sessionLock.AcquiredKeys);
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hangingRequest);

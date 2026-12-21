@@ -9,7 +9,7 @@ B1SLayer aims to provide:
 
 - Fluent and easy Service Layer requests
 - Automatic session management
-- Automatic retry of failed requests
+- Automatic retry of failed requests, without repeating a write that may have been completed
 
 ## How to use it
 
@@ -85,7 +85,8 @@ await serviceLayer.LogoutAsync();
 Connections with the same Service Layer root, company and user share one session, whose cookies are kept in the
 `IDistributedCache` set through `B1SLayerSettings.DistributedCache` or `SLConnectionOptions.DistributedCache` (in memory
 by default). Within a process they log in one at a time, and a connection waiting for its turn uses the session another
-one obtained instead of logging in again.
+one obtained instead of logging in again. If that login fails, the connections waiting with the same credentials and
+transport fail with it, or retry together, so a Service Layer in trouble isn't sent the same login once per caller.
 
 With a cache shared between processes, such as Redis, the session is shared between them as well. To also have them
 take turns logging in, implement `ISLSessionLock` on top of your distributed lock and set it through
@@ -102,6 +103,45 @@ public sealed class SessionLock(IDistributedLockProvider locks) : ISLSessionLock
 ```
 
 The example uses [DistributedLock](https://github.com/madelson/DistributedLock), but any lock works.
+
+## Retries and errors
+
+A request that fails with a status code in `HttpStatusCodesToRetry` (401, 500, 502, 503 and 504 by default) is sent
+again, up to `NumberOfAttempts` times:
+
+- **After a 401**, any request is, with a new session or access token. The Service Layer refused it before processing
+  it, so this can take one attempt more than `NumberOfAttempts`.
+- **After the others**, only a query is: a GET or HEAD, or a batch of nothing else. A gateway can answer with a 502 or a
+  504 while the Service Layer still completes the request, so sending a POST again could add a document twice.
+- **The automatic login** is, whatever the request it is for.
+
+Turn retries on for a POST that only reads, or for every request of a connection when repeating them does no harm:
+
+```c#
+var result = await serviceLayer.Request("QueryService_PostQuery").WithRetry().PostAsync<MyQueryResult>(query);
+
+serviceLayer.RetryWrites = true; // what version 2 did
+```
+
+The exception thrown is the one of the last attempt. An `SLException` has those of the earlier attempts in
+`PreviousFailures`, and tells whether it was the login that failed and whether the request can have reached the Service
+Layer:
+
+```c#
+try
+{
+    await serviceLayer.Request("Orders").PostAsync(order);
+}
+catch (SLException ex) when (ex.IsLoginFailure && !ex.RequestMayHaveBeenSent)
+{
+    // The order was never sent, so it is safe to send it again later
+}
+```
+
+A Service Layer that can't be reached throws an `HttpRequestException`, and one that doesn't answer in time an
+`SLTimeoutException`, which is an `SLException`. `LoginTimeout` sets how long a login may take, and how long
+to wait for one already in progress before that. It is `DefaultRequestTimeout` unless set, and the first login after a
+while can take many times longer than the next ones.
 
 ## OAuth / OpenID Connect
 

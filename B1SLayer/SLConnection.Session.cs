@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +14,9 @@ namespace B1SLayer;
 public partial class SLConnection
 {
     private readonly Func<string, string>? _getServiceLayerConnectionContext;
+    private readonly object? _providedTransport;
+    private readonly Func<HttpRequestMessage, X509Certificate2?, X509Chain?, SslPolicyErrors, bool>? _serverCertificateValidationCallback;
+    private readonly bool _validateServerCertificate;
     private readonly int _ssoSessionTimeout;
     private SLLoginResponse _loginResponse = new();
     private SessionCookieCacheEntry? _sessionCookieCache;
@@ -49,11 +54,12 @@ public partial class SLConnection
     ///     <para>
     ///         The connections using a session take turns, in this process through the <see cref="SessionLoginGate" />
     ///         and across processes through the <see cref="SessionLock" />, when there is one. A caller that only
-    ///         needs a session uses the one another caller obtained in the meantime instead of logging in again.
+    ///         needs a session uses the one another caller obtained in the meantime instead of logging in again, or
+    ///         fails with it when that login failed and its own would have been the same.
     ///     </para>
     ///     <para>
-    ///         Taking turns only avoids redundant logins, so it never fails a login: a caller that has waited for as
-    ///         long as a request may take logs in without its turn.
+    ///         A caller that has waited for its turn as long as a login may take fails with a timeout. Logging in anyway
+    ///         would have every waiting caller do so at once, on a Service Layer that isn't answering.
     ///     </para>
     /// </remarks>
     /// <param name="skipIfSessionRefreshed">
@@ -63,20 +69,38 @@ public partial class SLConnection
     /// <param name="staleSessionValue">
     ///     The cached session value the caller deemed invalid, or null when the caller found no session.
     /// </param>
+    /// <param name="attemptNumber">
+    ///     The attempt of the request the login is part of.
+    /// </param>
     /// <param name="cancellationToken">
     ///     A token to cancel the asynchronous operation.
     /// </param>
-    private async Task ExecuteLoginAsync(bool skipIfSessionRefreshed = false, string? staleSessionValue = null, CancellationToken cancellationToken = default)
+    private async Task ExecuteLoginAsync(bool skipIfSessionRefreshed = false, string? staleSessionValue = null, int attemptNumber = 1, CancellationToken cancellationToken = default)
     {
         EnsureSessionCredentials();
 
         // Read once, so a key changed during the login doesn't split it between two sessions
         var sessionCacheKey = SessionCacheKey;
+        var loginTimeout = LoginTimeout ?? DefaultRequestTimeout;
 
         using var waitTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        waitTimeout.CancelAfter(DefaultRequestTimeout);
+        waitTimeout.CancelAfter(loginTimeout);
 
-        using var turn = await WaitForLoginTurnAsync(sessionCacheKey, waitTimeout.Token, cancellationToken).ConfigureAwait(false);
+        // A caller that asked for a login of its own gets one, whatever came of the one it waited for
+        Func<SLConnection, SharedLoginFailure, bool>? acceptsFailure = skipIfSessionRefreshed
+            ? (other, failure) => WouldFailLike(other, failure, loginTimeout)
+            : null;
+
+        var isWithinLogin = SessionLoginGate.IsHeldByCurrentFlow(sessionCacheKey);
+        using var turn = await WaitForLoginTurnAsync(sessionCacheKey, waitTimeout.Token, cancellationToken, acceptsFailure).ConfigureAwait(false);
+
+        if (turn == null && !isWithinLogin)
+        {
+            var timeout = new SLTimeoutException($"Waiting for another login to the same session timed out after {loginTimeout}.", null) { IsLoginFailure = true, RequestMayHaveBeenSent = false };
+            await RaiseOnLoginErrorBeforeSendAsync(attemptNumber, timeout).ConfigureAwait(false);
+            throw timeout;
+        }
+
         turn?.FlowToCallees();
 
         // Another caller may have already refreshed the session while this one awaited its turn;
@@ -84,6 +108,11 @@ public partial class SLConnection
         if (skipIfSessionRefreshed && await IsSessionRefreshedAsync(sessionCacheKey, staleSessionValue, cancellationToken).ConfigureAwait(false))
         {
             return;
+        }
+
+        if (turn?.Failure is { } sharedFailure)
+        {
+            throw sharedFailure.CreateException();
         }
 
         if (IsUsingSingleSignOn)
@@ -99,14 +128,14 @@ public partial class SLConnection
             return;
         }
 
-        // A caller without its turn has either used up its wait or is a call event handler of the login holding the lock
+        // A caller without its turn is a call event handler of the login holding the lock
         if (turn == null || SessionLock is not { } sessionLock)
         {
-            await SendLoginAsync(sessionCacheKey, cancellationToken).ConfigureAwait(false);
+            await SendLoginAsync(sessionCacheKey, turn, loginTimeout, attemptNumber, cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        var sessionLockHandle = await AcquireSessionLockAsync(sessionLock, sessionCacheKey, waitTimeout.Token, cancellationToken).ConfigureAwait(false);
+        var sessionLockHandle = await AcquireSessionLockAsync(sessionLock, sessionCacheKey, attemptNumber, waitTimeout.Token, cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -114,7 +143,7 @@ public partial class SLConnection
             // without the lock as well, since that process may still hold it after storing its session
             if (!skipIfSessionRefreshed || !await IsSessionRefreshedAsync(sessionCacheKey, staleSessionValue, cancellationToken).ConfigureAwait(false))
             {
-                await SendLoginAsync(sessionCacheKey, cancellationToken).ConfigureAwait(false);
+                await SendLoginAsync(sessionCacheKey, turn, loginTimeout, attemptNumber, cancellationToken).ConfigureAwait(false);
             }
         }
         finally
@@ -124,13 +153,44 @@ public partial class SLConnection
     }
 
     /// <summary>
+    ///     Whether a login of this connection would have failed just like the given one of a connection sharing its session.
+    /// </summary>
+    /// <remarks>
+    ///     The key of the session is not enough to tell, as it is the same after a change of password, and can be set to
+    ///     anything. Call event handlers can't be compared, so what they add to a login is not taken into account.
+    /// </remarks>
+    private bool WouldFailLike(SLConnection other, SharedLoginFailure failure, TimeSpan loginTimeout)
+    {
+        // A login given more time than the one that timed out may well succeed
+        if (failure.IsTimeout
+            && failure.LoginTimeout != Timeout.InfiniteTimeSpan
+            && (loginTimeout == Timeout.InfiniteTimeSpan || loginTimeout > failure.LoginTimeout))
+        {
+            return false;
+        }
+
+        return ReferenceEquals(this, other)
+               || !IsUsingSingleSignOn
+               && !other.IsUsingSingleSignOn
+               && ServiceLayerRoot == other.ServiceLayerRoot
+               && string.Equals(CompanyDB, other.CompanyDB, StringComparison.Ordinal)
+               && string.Equals(UserName, other.UserName, StringComparison.Ordinal)
+               && string.Equals(Password, other.Password, StringComparison.Ordinal)
+               && Language == other.Language
+               && ReferenceEquals(_providedTransport, other._providedTransport)
+               && _validateServerCertificate == other._validateServerCertificate
+               && _serverCertificateValidationCallback == other._serverCertificateValidationCallback;
+    }
+
+    /// <summary>
     ///     Waits for the turn to log in to the given session.
     /// </summary>
     /// <returns>
-    ///     The turn, or null when the login goes ahead without it: the wait used up its time, or the caller is a call
-    ///     event handler of the login that holds the turn.
+    ///     The turn, or null when there is none to be had: the wait used up its time, or the caller is a call event
+    ///     handler of the login that holds the turn.
     /// </returns>
-    private static async Task<SessionLoginGate.Turn?> WaitForLoginTurnAsync(string sessionCacheKey, CancellationToken waitToken, CancellationToken cancellationToken)
+    private static async Task<SessionLoginGate.Turn?> WaitForLoginTurnAsync(string sessionCacheKey, CancellationToken waitToken, CancellationToken cancellationToken,
+        Func<SLConnection, SharedLoginFailure, bool>? acceptsFailure = null)
     {
         if (SessionLoginGate.IsHeldByCurrentFlow(sessionCacheKey))
         {
@@ -139,7 +199,7 @@ public partial class SLConnection
 
         try
         {
-            return await SessionLoginGate.EnterAsync(sessionCacheKey, waitToken).ConfigureAwait(false);
+            return await SessionLoginGate.EnterAsync(sessionCacheKey, waitToken, acceptsFailure).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
         {
@@ -158,7 +218,7 @@ public partial class SLConnection
     /// <returns>
     ///     The handle of the lock, or null when it wasn't acquired, including when the wait used up its time.
     /// </returns>
-    private async Task<IAsyncDisposable?> AcquireSessionLockAsync(ISLSessionLock sessionLock, string sessionCacheKey, CancellationToken waitToken, CancellationToken cancellationToken)
+    private async Task<IAsyncDisposable?> AcquireSessionLockAsync(ISLSessionLock sessionLock, string sessionCacheKey, int attemptNumber, CancellationToken waitToken, CancellationToken cancellationToken)
     {
         Task<IAsyncDisposable?>? acquisition = null;
 
@@ -183,7 +243,7 @@ public partial class SLConnection
         catch (Exception ex)
         {
             // Reported as a failed login, which it is, although nothing was sent
-            await RaiseOnErrorBeforeSendAsync((_, _) => Task.FromResult(CreateResourceRequestMessage(HttpMethod.Post, "Login")), SLRequestCredential.None, null, 1, ex).ConfigureAwait(false);
+            await RaiseOnLoginErrorBeforeSendAsync(attemptNumber, ex).ConfigureAwait(false);
             throw;
         }
     }
@@ -238,7 +298,12 @@ public partial class SLConnection
     /// <summary>
     ///     Performs the POST Login request to the Service Layer and stores the session it returns.
     /// </summary>
-    private async Task SendLoginAsync(string sessionCacheKey, CancellationToken cancellationToken)
+    /// <remarks>
+    ///     Its failure is shared from here and not where the turn ends, so it only reaches the callers that came before the
+    ///     login was over, its call event handlers included, and not those that came while the lock shared with other
+    ///     processes was being released.
+    /// </remarks>
+    private async Task SendLoginAsync(string sessionCacheKey, SessionLoginGate.Turn? turn, TimeSpan loginTimeout, int attemptNumber, CancellationToken cancellationToken)
     {
         // The Login exchange has a fixed wire format, so it deliberately bypasses the user-configurable serializer options
         var loginBody = JsonSerializer.SerializeToUtf8Bytes(new { CompanyDB, UserName, Password, Language }, ProtocolSerializerOptions);
@@ -246,7 +311,20 @@ public partial class SLConnection
 
         // The RequestBody helper is deliberately not populated for the call event handlers so the
         // password doesn't end up in logs through it (the raw request message remains accessible)
-        var callContext = await SendCoreAsync(requestMessage, SLRequestCredential.None, null, HttpCompletionOption.ResponseContentRead, null, null, 1, cancellationToken).ConfigureAwait(false);
+        var callContext = new SLCallContext { RequestMessage = requestMessage, AttemptNumber = attemptNumber, IsLogin = true };
+
+        try
+        {
+            await SendCoreAsync(callContext, SLRequestCredential.None, null, HttpCompletionOption.ResponseContentRead, loginTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // The failure of the call itself, as a call event handler may have thrown another exception over it, which
+            // is that connection's own matter
+            FailLogin(callContext.Exception);
+            throw;
+        }
+
         using var response = callContext.ResponseMessage!;
         var responseContent = await response.ReadStringAsync(cancellationToken).ConfigureAwait(false);
 
@@ -260,11 +338,13 @@ public partial class SLConnection
         {
             // A successful status with an unparseable body (e.g. an HTML page served by an intermediary)
             // surfaces as the library's typed exception, carrying the status and body for diagnosis
-            throw new SLException($"The login response could not be parsed. Status code {(int)response.StatusCode} ({response.StatusCode}).",
+            var failure = new SLException($"The login response could not be parsed. Status code {(int)response.StatusCode} ({response.StatusCode}).",
                 null,
                 response.StatusCode,
                 responseContent,
                 jsonException);
+            FailLogin(failure);
+            throw failure;
         }
 
         _loginResponse = parsedLoginResponse ?? new SLLoginResponse();
@@ -273,21 +353,45 @@ public partial class SLConnection
         // The captured cookies cover every response in the login's redirect chain, so cookies
         // issued on intermediate hops (e.g. a load balancer's affinity cookie) are preserved
         await SetSessionCookiesAsync(sessionCacheKey, callContext.ResponseCookies ?? new SLCookieJar(), TimeSpan.FromMinutes(_loginResponse.SessionTimeout), cancellationToken).ConfigureAwait(false);
+        return;
+
+        void FailLogin(Exception? failure)
+        {
+            if (failure is SLException exception)
+            {
+                exception.IsLoginFailure = true;
+                exception.RequestMayHaveBeenSent = false;
+            }
+
+            if (turn != null && SharedLoginFailure.From(failure, loginTimeout) is { } sharedFailure)
+            {
+                turn.ShareFailure(this, sharedFailure);
+            }
+        }
     }
 
     /// <summary>
     ///     Obtains the current session cookies from the distribued cache.
     ///     A login is performed if no valid cookies are retrieved from cache.
     /// </summary>
+    /// <param name="rejectedSessionValue">
+    ///     The cached value of a session the Service Layer has rejected, which counts as no session, or null.
+    /// </param>
+    /// <param name="attemptNumber">
+    ///     The attempt of the request the session is for.
+    /// </param>
+    /// <param name="cancellationToken">
+    ///     A token to cancel the asynchronous operation.
+    /// </param>
     /// <returns>
     ///     The current session cookies to be used in each request.
     /// </returns>
-    internal async Task<SLCookieJar?> GetSessionCookiesAsync(CancellationToken cancellationToken = default)
+    internal async Task<SLCookieJar?> GetSessionCookiesAsync(string? rejectedSessionValue = null, int attemptNumber = 1, CancellationToken cancellationToken = default)
     {
         var cookiesString = await DistributedCache.GetStringAsync(SessionCacheKey, cancellationToken).ConfigureAwait(false);
         var cookieJar = DeserializeSessionCookies(cookiesString);
 
-        if (cookieJar != null)
+        if (cookieJar != null && !string.Equals(cookiesString, rejectedSessionValue, StringComparison.Ordinal))
         {
             await DistributedCache.RefreshAsync(SessionCacheKey, cancellationToken).ConfigureAwait(false);
             return cookieJar;
@@ -295,7 +399,7 @@ public partial class SLConnection
 
         // A cached value that can't be parsed (e.g. it was created by a previous B1SLayer version) is replaced by the
         // login. It isn't removed here, out of turn, where the session of a login just completed could be removed instead
-        await ExecuteLoginAsync(skipIfSessionRefreshed: true, staleSessionValue: cookiesString, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await ExecuteLoginAsync(skipIfSessionRefreshed: true, staleSessionValue: cookiesString, attemptNumber: attemptNumber, cancellationToken: cancellationToken).ConfigureAwait(false);
         cookiesString = await DistributedCache.GetStringAsync(SessionCacheKey, cancellationToken).ConfigureAwait(false);
         return DeserializeSessionCookies(cookiesString);
     }
@@ -462,7 +566,7 @@ public partial class SLConnection
     {
         EnsureSessionCredentials();
 
-        var currentSessionCookies = await GetSessionCookiesAsync(cancellationToken).ConfigureAwait(false);
+        var currentSessionCookies = await GetSessionCookiesAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
         if (currentSessionCookies == null)
         {
@@ -470,7 +574,8 @@ public partial class SLConnection
         }
 
         using var requestMessage = CreateResourceRequestMessage(HttpMethod.Post, "Logout", currentSessionCookies);
-        var callContext = await SendCoreAsync(requestMessage, SLRequestCredential.ForSession(currentSessionCookies), null, HttpCompletionOption.ResponseContentRead, null, null, 1, cancellationToken).ConfigureAwait(false);
+        var callContext = new SLCallContext { RequestMessage = requestMessage, AttemptNumber = 1 };
+        await SendCoreAsync(callContext, SLRequestCredential.ForSession(currentSessionCookies), null, HttpCompletionOption.ResponseContentRead, null, cancellationToken).ConfigureAwait(false);
         callContext.ResponseMessage!.Dispose();
 
         await RemoveSessionAsync(SessionCacheKey, GetSerializedSessionValue(currentSessionCookies), cancellationToken).ConfigureAwait(false);

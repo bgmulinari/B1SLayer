@@ -48,12 +48,21 @@ public class SLConnectionOptions
     ///     Gets or sets the number of attempts for each request in case of an HTTP response code of 401, 500, 502, 503 or 504.
     ///     If the response code is 401 (Unauthorized), a login request will be performed before the new attempt.
     /// </summary>
+    /// <remarks>
+    ///     A request that isn't a query is only sent again after a 401, see <see cref="RetryWrites" />.
+    /// </remarks>
     public int NumberOfAttempts { get; set; } = 3;
 
     /// <summary>
     ///     Gets or sets the time to wait between request attempts. The default value is 200 milliseconds.
     /// </summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
+    ///     Gets or sets whether requests other than GET and HEAD are also sent again after an error like a 502, although the
+    ///     Service Layer may have completed them. The default value is false. See <see cref="SLConnection.RetryWrites" />.
+    /// </summary>
+    public bool RetryWrites { get; set; }
 
     /// <summary>
     ///     Gets or sets the reference for the UI API method responsible for obtaining the connection context when using Single
@@ -229,6 +238,12 @@ public class SLConnectionOptions
     ///     Can be overridden per request with <see cref="SLRequest.WithTimeout(TimeSpan)" />.
     /// </summary>
     public TimeSpan DefaultRequestTimeout { get; set; } = TimeSpan.FromSeconds(100);
+
+    /// <summary>
+    ///     Gets or sets the timeout for logging in, which also limits, separately, the wait for a login already in
+    ///     progress. When null, as it is by default, <see cref="DefaultRequestTimeout" /> applies. See <see cref="SLConnection.LoginTimeout" />.
+    /// </summary>
+    public TimeSpan? LoginTimeout { get; set; }
 
     /// <summary>
     ///     Gets or sets the default <see cref="System.Text.Json.JsonSerializerOptions" /> used to serialize and deserialize

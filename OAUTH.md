@@ -206,7 +206,7 @@ The Service Layer honors a session cookie over a bearer token, even an invalid o
 | The source returns the rejected token again | Not applicable | Surfaced without resending |
 | Fallback to a session login | Not applicable | **Never**, even when the connection has session credentials |
 
-Other statuses in `HttpStatusCodesToRetry`, like 502, retry as usual.
+Other statuses in `HttpStatusCodesToRetry`, like 502, retry as usual, which means queries only unless `RetryWrites` or `WithRetry()` says otherwise.
 
 `SLCachingAccessTokenSource`, and so `SLOidcClient`'s sources, returns a token it acquired less than 30 seconds ago when that token is rejected, instead of replacing it. The 401 then surfaces without a token request, so a cause that a new token can't fix, such as a missing audience or a wrong company ID, doesn't cost a token request and a rotated refresh token per failed request. A token you passed in as `initialTokens` is always replaced, as its real age is unknown.
 
