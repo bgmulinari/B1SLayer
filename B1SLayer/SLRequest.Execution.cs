@@ -113,11 +113,11 @@ public partial class SLRequest
     }
 
     /// <summary>
-    ///     Performs multiple GET requests until all entities in a collection are obtained. The result will always be unwrapped
-    ///     from the 'value' array.
+    ///     Retrieves all pages of the query, unwrapping the 'value' array of each page.
     /// </summary>
     /// <remarks>
-    ///     This can be very slow depending on the total amount of entities in the company database.
+    ///     <see cref="Skip(int)" /> sets the initial offset and <see cref="Top(int)" /> limits the total number of
+    ///     entities across all pages. Without a limit, retrieving a large collection can be very slow.
     /// </remarks>
     /// <typeparam name="T">
     ///     The object type for the result to be deserialized into.
@@ -126,35 +126,43 @@ public partial class SLRequest
     ///     A token to cancel the asynchronous operation.
     /// </param>
     /// <returns>
-    ///     An <see cref="IList{T}" /> containing all the entities in the given collection.
+    ///     An <see cref="IList{T}" /> containing the entities returned by the query.
     /// </returns>
     public async Task<IList<T>> GetAllAsync<T>(CancellationToken cancellationToken = default)
     {
-        var allResultsList = new List<T>();
-        var skip = 0;
+        // Only the query parameters change between pages. Keep the caller's request reusable.
+        var request = (SLRequest)MemberwiseClone();
+        request.QueryParams = [.. QueryParams];
+        var results = new List<T>();
+        var hasTop = int.TryParse(GetQueryParamValue("$top"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var remaining)
+                     && remaining >= 0;
 
-        do
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            SetQueryParamValue("$skip", skip.ToString(CultureInfo.InvariantCulture));
 
-            await SendAsync(HttpMethod.Get,
-                    null,
-                    null,
-                    async response =>
-                    {
-                        var responseStream = await response.ReadJsonStreamAsync(cancellationToken).ConfigureAwait(false);
-                        var currentResult = await JsonSerializer.DeserializeAsync<SLCollectionRoot<T>>(responseStream, EffectiveSerializerOptions, cancellationToken).ConfigureAwait(false);
+            var page = await request.GetJsonAsync<SLCollectionRoot<T>>(null, cancellationToken).ConfigureAwait(false);
+            var rows = page.Value;
+            if (hasTop && rows.Count >= remaining)
+            {
+                results.AddRange(rows.Take(remaining));
+                return results;
+            }
 
-                        allResultsList.AddRange(currentResult!.Value);
-                        skip = currentResult.NextSkip;
-                        return 0;
-                    },
-                    cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
-        } while (skip > 0);
+            results.AddRange(rows);
+            var skip = page.NextSkip;
+            if (skip <= 0)
+            {
+                return results;
+            }
 
-        return allResultsList;
+            request.Skip(skip);
+            if (hasTop)
+            {
+                remaining -= rows.Count;
+                request.Top(remaining);
+            }
+        }
     }
 
     /// <summary>
@@ -187,6 +195,9 @@ public partial class SLRequest
     ///     A token to cancel the asynchronous operation.
     /// </param>
     public Task<T> GetAnonymousTypeAsync<T>(T anonymousTypeObject, JsonSerializerOptions? jsonSerializerOptions = null, CancellationToken cancellationToken = default)
+        => GetJsonAsync<T>(jsonSerializerOptions, cancellationToken);
+
+    private Task<T> GetJsonAsync<T>(JsonSerializerOptions? jsonSerializerOptions, CancellationToken cancellationToken)
     {
         return SendAsync(HttpMethod.Get,
             null,
@@ -533,6 +544,31 @@ public partial class SLRequest
         {
             QueryParams.Add(new KeyValuePair<string, string>(name, value));
         }
+    }
+
+    // Match BuildUri's precedence when the resource itself includes a query string.
+    private string? GetQueryParamValue(string name)
+    {
+        var value = QueryParams.Find(x => x.Key == name).Value;
+        if (value != null)
+        {
+            return value;
+        }
+
+        var queryStart = SLUrl.FindQueryStart(Resource);
+        if (queryStart >= 0)
+        {
+            foreach (var parameter in SLUrl.SplitQuery(Resource.Substring(queryStart + 1)))
+            {
+                var separator = parameter.IndexOf('=');
+                if (separator >= 0 && GetQueryParameterName(parameter) == name)
+                {
+                    return Uri.UnescapeDataString(parameter.Substring(separator + 1));
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

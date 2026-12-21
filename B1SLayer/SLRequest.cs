@@ -40,7 +40,7 @@ public partial class SLRequest
     /// <summary>
     ///     The query parameters to be sent, in insertion order.
     /// </summary>
-    internal List<KeyValuePair<string, string>> QueryParams { get; } = [];
+    internal List<KeyValuePair<string, string>> QueryParams { get; private set; } = [];
 
     /// <summary>
     ///     The headers to be sent, in insertion order.

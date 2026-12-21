@@ -229,6 +229,65 @@ public class SLRequestTests : TestBase
     }
 
     [Theory]
+    [InlineData("v1", "odata.nextLink")]
+    [InlineData("v2", "@odata.nextLink")]
+    public async Task GetAllAsync_AppliesSkipAndTopAcrossPages(string version, string nextLink)
+    {
+        HttpTest.RespondWith($$"""{"value":[8,9],"{{nextLink}}":"Orders?$top=3&$skip=9"}""");
+        HttpTest.RespondWith($$"""{"value":[10,11],"{{nextLink}}":"Orders?$top=1&$skip=11"}""");
+        HttpTest.RespondWith("""{"value":[12]}""");
+
+        var request = GetConnection(version).Request("Orders").OrderBy("DocEntry").Skip(7).Top(5).WithPageSize(2);
+        var originalUri = request.BuildUri();
+        var rows = await request.GetAllAsync<int>();
+
+        Assert.Equal([8, 9, 10, 11, 12], rows);
+        Assert.Equal(
+            ["?$orderby=DocEntry&$skip=7&$top=5", "?$orderby=DocEntry&$skip=9&$top=3", "?$orderby=DocEntry&$skip=11&$top=1"],
+            HttpTest.CallLog.Where(x => x.Method == HttpMethod.Get).Select(x => x.Uri.Query));
+        Assert.Equal(originalUri, request.BuildUri());
+    }
+
+    [Fact]
+    public async Task GetAllAsync_WithSkipOnly_ContinuesFromTheServerOffset()
+    {
+        HttpTest.RespondWith("""{"value":[8,9],"@odata.nextLink":"Orders?$skip=9"}""");
+        HttpTest.RespondWith("""{"value":[10]}""");
+
+        var rows = await SLConnectionV2.Request("Orders").Skip(7).GetAllAsync<int>();
+
+        Assert.Equal([8, 9, 10], rows);
+        Assert.Equal(["?$skip=7", "?$skip=9"], HttpTest.CallLog.Where(x => x.Method == HttpMethod.Get).Select(x => x.Uri.Query));
+    }
+
+    [Fact]
+    public async Task GetAllAsync_StopsAtTopEvenIfTheServerReturnsMoreRowsAndANextLink()
+    {
+        HttpTest.RespondWith("""{"value":[1,2],"@odata.nextLink":"Orders?$skip=2"}""");
+        HttpTest.RespondWith("""{"value":[3,4],"@odata.nextLink":"Orders?$skip=4"}""");
+        HttpTest.RespondWith("""{"value":[5]}""");
+
+        var rows = await SLConnectionV2.Request("Orders?$top=10").Top(3).GetAllAsync<int>();
+
+        Assert.Equal([1, 2, 3], rows);
+        HttpTest.ShouldHaveCalled("*/Orders").Times(2);
+        HttpTest.ShouldHaveCalled("*/Orders").WithQueryParam("$skip", 2).WithQueryParam("$top", 1).Times(1);
+    }
+
+    [Fact]
+    public async Task GetAllAsync_RespectsPagingInTheResourceQuery()
+    {
+        HttpTest.RespondWith("""{"value":[4,5],"@odata.nextLink":"Orders?$skip=5"}""");
+        HttpTest.RespondWith("""{"value":[6]}""");
+
+        var rows = await SLConnectionV2.Request("Orders?%24skip=3&%24top=3").GetAllAsync<int>();
+
+        Assert.Equal([4, 5, 6], rows);
+        HttpTest.ShouldHaveCalled("*/Orders").WithQueryParam("$skip", 3).WithQueryParam("$top", 3).Times(1);
+        HttpTest.ShouldHaveCalled("*/Orders").WithQueryParam("$skip", 5).WithQueryParam("$top", 1).Times(1);
+    }
+
+    [Theory]
     [InlineData("v1")]
     [InlineData("v2")]
     public async Task GetAllAsync_ReturnsCorrectData(string version)
